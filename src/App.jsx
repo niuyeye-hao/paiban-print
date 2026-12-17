@@ -8,11 +8,14 @@ import SignaturePad from './components/SignaturePad.jsx'
 import PrintRoot, { Sheet, getRenderPages } from './components/PrintSheet.jsx'
 import Icon from './components/Icon.jsx'
 import { getDemoDataset } from './data/demo.js'
+import { HANS_LASER_LOGO } from './data/brand.js'
+import { SCENARIO_CATEGORIES } from './lib/scenarioTemplates.js'
 import { TEXT_STYLE, buildBlankTemplate, builtinTemplates, makeElement } from './lib/templates.js'
 import { clamp, downloadJson, round, uid } from './lib/utils.js'
 import { loadFeishuTable, watchFeishuEvents } from './lib/feishu.js'
 
 const STORAGE_KEY = 'paiban.print.templates.v1'
+const STORAGE_VERSION = 2
 const PX_PER_MM = 96 / 25.4
 
 function rid(rec) {
@@ -49,16 +52,52 @@ function useViewportWidth() {
   return w
 }
 
+function migrateStoredTemplates(parsed) {
+  const freshBuiltins = builtinTemplates()
+  const builtinById = new Map(freshBuiltins.map((t) => [t.id, t]))
+  const freshScenarios = new Map(
+    SCENARIO_CATEGORIES.flatMap((c) => c.templates).map((t) => [t.id, t]),
+  )
+  const templates = parsed.templates.map((t) => {
+    if (t.builtin && builtinById.has(t.id)) {
+      const fresh = builtinById.get(t.id)
+      return { ...fresh, name: t.name || fresh.name }
+    }
+    if (t.scenarioId && freshScenarios.has(t.scenarioId)) {
+      const fresh = structuredClone(freshScenarios.get(t.scenarioId))
+      return { ...fresh, id: t.id, name: t.name || fresh.name, builtin: false, scenarioId: t.scenarioId }
+    }
+    return {
+      ...t,
+      elements: (t.elements || []).map((el) => {
+        let next = el
+        if (el.type === 'image' && typeof el.src === 'string' && el.src.startsWith('data:image/svg+xml')) {
+          next = { ...next, src: HANS_LASER_LOGO, w: el.w <= 20 ? 30 : el.w, h: el.h <= 20 ? 11.2 : el.h }
+        }
+        if (typeof next.text === 'string' && next.text.includes('大族智造有限公司')) {
+          next = {
+            ...next,
+            text: next.text.split('大族智造有限公司').join('大族激光科技产业集团股份有限公司'),
+          }
+        }
+        return next
+      }),
+    }
+  })
+  return { templates, activeId: parsed.activeId }
+}
+
 function loadInitialDoc() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY)
     if (raw) {
       const parsed = JSON.parse(raw)
       if (parsed && Array.isArray(parsed.templates) && parsed.templates.length) {
-        const activeId = parsed.templates.some((t) => t.id === parsed.activeId)
-          ? parsed.activeId
-          : parsed.templates[0].id
-        return { templates: parsed.templates, activeId }
+        const migrated = parsed.version === STORAGE_VERSION ? parsed : migrateStoredTemplates(parsed)
+        const activeId = migrated.templates.some((t) => t.id === migrated.activeId)
+          ? migrated.activeId
+          : migrated.templates[0].id
+        return { templates: migrated.templates, activeId }
       }
     }
   } catch (e) {
@@ -172,7 +211,7 @@ export default function App() {
   // 自动保存
   useEffect(() => {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify({ templates, activeId: doc.activeId }))
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({ version: STORAGE_VERSION, templates, activeId: doc.activeId }))
     } catch (e) {
       // 存储空间不足时忽略
     }
@@ -706,6 +745,14 @@ export default function App() {
 
   const useScenarioTemplate = useCallback(
     (sc) => {
+      if (sc.builtin) {
+        const builtinExisting = templates.find((t) => t.builtin && t.name === sc.name)
+        if (builtinExisting) {
+          selectTemplate(builtinExisting.id)
+          toast(`已切换到「${builtinExisting.name}」`)
+          return
+        }
+      }
       const existing = templates.find((t) => t.scenarioId === sc.id || t.id === sc.id)
       if (existing) {
         selectTemplate(existing.id)

@@ -15,22 +15,7 @@ const TABS = [
   { key: 'store', label: '模板商城' },
 ]
 
-const SCENARIO_TAG = {
-  'sc-purchase-order': '采购',
-  'sc-stock-out': '仓储',
-  'sc-stocktake': '仓储',
-  'sc-expense': '财务',
-  'sc-payment': '财务',
-  'sc-expense-summary': '财务',
-  'sc-application': '人事',
-  'sc-onboarding': '人事',
-  'sc-payslip': '人事',
-  'sc-requisition': '行政',
-  'sc-certificate': '人事',
-  'sc-attendance': '行政',
-}
-
-const STORE_CATS = ['全部', '通用', '采购', '仓储', '财务', '人事', '行政']
+const STORE_CATS = ['全部', '通用', '销售', '采购', '仓储', '财务', '人事', '行政', '行业']
 
 const CREATE_CARDS = [
   { key: 'blank', title: '新建空白记录模板', desc: '从空白页开始排版', icon: 'plus', tone: 'blue' },
@@ -156,17 +141,19 @@ export default function TemplateModal({
   const scenarioItems = useMemo(
     () =>
       SCENARIO_CATEGORIES.flatMap((c) =>
-        c.templates.map((sc) => {
-          const ds = getDemoDataset(sc.dataset || 'inventory')
-          return {
-            key: sc.id,
-            template: sc,
-            source: 'scenario',
-            category: SCENARIO_TAG[sc.id] || c.label,
-            record: ds.records[0] || {},
-            records: ds.records || [],
-          }
-        }),
+        c.templates
+          .filter((sc) => !sc.builtin)
+          .map((sc) => {
+            const ds = getDemoDataset(sc.dataset || 'inventory')
+            return {
+              key: sc.id,
+              template: sc,
+              source: 'scenario',
+              category: c.label,
+              record: ds.records[0] || {},
+              records: ds.records || [],
+            }
+          }),
       ),
     [],
   )

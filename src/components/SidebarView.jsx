@@ -1,6 +1,7 @@
 import React, { useState } from 'react'
 import Icon from './Icon'
 import { Sheet } from './PrintSheet'
+import TemplateModal from './TemplateModal'
 import { PAGE_PRESETS } from '../lib/templates'
 import { clamp, recordLabel } from '../lib/utils'
 
@@ -9,6 +10,8 @@ const SCOPE_OPTIONS = [
   ['selected', '选中行'],
   ['all', '整个视图'],
 ]
+
+const MARGIN_OPTIONS = ['自定义', '无', '窄', '标准', '宽']
 
 export default function SidebarView({
   template,
@@ -38,8 +41,20 @@ export default function SidebarView({
   onRefreshData,
   onExportTemplate,
   loadingData,
+  templates,
+  activeId,
+  onSwitchTemplate,
+  onNewTemplate,
+  onUseScenarioTemplate,
+  onGenerateFromFields,
+  onGenerateViewTemplate,
+  onToast,
 }) {
   const [menuOpen, setMenuOpen] = useState(false)
+  const [pickerOpen, setPickerOpen] = useState(false)
+  const [marginPreset, setMarginPreset] = useState('自定义')
+  const [downloadChecked, setDownloadChecked] = useState(true)
+  const [attachChecked, setAttachChecked] = useState(false)
   const page = template.page
   const landscape = page.width > page.height
   const shortSide = Math.min(page.width, page.height)
@@ -50,6 +65,7 @@ export default function SidebarView({
     ) || null
   const current = records[currentIndex] || records[0]
   const noRecords = records.length === 0
+  const isFeishu = data.source === 'feishu'
 
   const changePreset = (key) => {
     const p = PAGE_PRESETS.find((x) => x.key === key)
@@ -68,15 +84,19 @@ export default function SidebarView({
   return (
     <main className="sb-view">
       <header className="sb-head">
-        <button className="icon-btn sb-menu-btn" onClick={onOpenDrawer} title="模板 / 数据 / 组件 / 模块 / 场景">
-          <Icon name="menu" size={18} />
-        </button>
         <span className="sb-brand-mark">
-          <Icon name="page" size={16} />
+          <Icon name="page" size={15} />
         </span>
-        <span className="sb-brand-name">排版打印</span>
+        <span className="sb-brand-name">智能排版打印</span>
         <span className="sb-head-spacer" />
         {loadingData && <span className="sb-loading">正在连接数据…</span>}
+        <button
+          className="icon-btn sb-menu-btn"
+          onClick={onOpenDrawer}
+          title="数据 / 组件 / 模块 / 场景"
+        >
+          <Icon name="menu" size={17} />
+        </button>
       </header>
 
       <div className="sb-scroll">
@@ -86,19 +106,19 @@ export default function SidebarView({
           </span>
           <div className="sb-card-main">
             <div className="sb-card-title">
-              {data.source === 'feishu' ? '数据表' : '演示数据'} · {(data.fields || []).length} 个字段
+              {data.tableName || (isFeishu ? '数据表' : '演示数据')} · {(data.fields || []).length} 个字段
             </div>
             <div className="sb-card-desc">
               {data.error
                 ? '读取数据失败，请检查插件权限后重试'
-                : data.source === 'feishu'
+                : isFeishu
                   ? '选中一条记录即可预览真实数据'
                   : '在表格里点一下任意一行即可切换记录'}
             </div>
           </div>
         </div>
 
-        {records.length > 0 && (
+        {!isFeishu && records.length > 0 && (
           <div className="sb-record-row">
             <button
               className="icon-btn"
@@ -137,30 +157,37 @@ export default function SidebarView({
         )}
 
         <div className="sb-card sb-tpl-card">
-          <div className="sb-tpl-top">
-            <span className="sb-tpl-name" title={template.name}>
-              {template.name}
-            </span>
-            <span className="sb-tag">{template.singlePage ? '汇总' : '记录'}</span>
-          </div>
-          <div className={`sb-match ${missingFields.length ? 'warn' : ''}`}>
-            匹配 {matchedFields}/{totalFields} 个字段
-            {missingFields.length ? ` · 缺少 ${missingFields.slice(0, 2).join('、')}${missingFields.length > 2 ? ' 等' : ''}` : ''}
+          <span className="sb-tpl-icon">
+            <Icon name="page" size={16} />
+          </span>
+          <div className="sb-tpl-main">
+            <div className="sb-tpl-top">
+              <span className="sb-tpl-name" title={template.name}>
+                {template.name}
+              </span>
+              <span className="sb-tag">{template.singlePage ? '汇总' : '记录'}</span>
+            </div>
+            <div
+              className={`sb-match ${missingFields.length ? 'warn' : ''}`}
+              title={missingFields.length ? `缺少字段：${missingFields.join('、')}` : ''}
+            >
+              匹配 {matchedFields}/{totalFields} 个字段
+            </div>
           </div>
           <div className="sb-tpl-actions">
-            <button className="btn sb-btn" onClick={onOpenTemplates}>
+            <button className="sb-mini-btn" onClick={() => setPickerOpen(true)}>
               切换模板
-              <Icon name="chevronDown" size={12} />
+              <Icon name="chevronDown" size={11} />
             </button>
-            <button className="btn sb-btn sb-edit-btn" onClick={onEdit}>
-              <Icon name="edit" size={13} />
+            <button className="sb-mini-btn sb-edit-btn" onClick={onEdit}>
+              <Icon name="edit" size={12} />
               编辑模板
             </button>
           </div>
         </div>
 
         <div className="sb-card sb-paper-card">
-          <div className="sb-field">
+          <div className="sb-field sb-field-paper">
             <span className="sb-field-label">纸张</span>
             <select
               className="select-input sb-select"
@@ -175,7 +202,7 @@ export default function SidebarView({
               ))}
             </select>
           </div>
-          <div className="sb-field">
+          <div className="sb-field sb-field-dir">
             <span className="sb-field-label">方向</span>
             <select
               className="select-input sb-select"
@@ -186,18 +213,32 @@ export default function SidebarView({
               <option value="landscape">横向</option>
             </select>
           </div>
+          <div className="sb-field sb-field-margin">
+            <span className="sb-field-label">边距</span>
+            <select
+              className="select-input sb-select"
+              value={marginPreset}
+              onChange={(e) => setMarginPreset(e.target.value)}
+            >
+              {MARGIN_OPTIONS.map((v) => (
+                <option key={v} value={v}>
+                  {v}
+                </option>
+              ))}
+            </select>
+          </div>
         </div>
 
-        <div className="sb-hint-bar">
-          <span className="sb-hint-tag">{data.source === 'feishu' ? '真实数据' : '示例数据'}</span>
-          <span>
-            {data.error
-              ? '无法读取数据表，请点击下方重试'
-              : missingFields.length
+        {(!isFeishu || missingFields.length > 0) && (
+          <div className="sb-hint-bar">
+            <span className="sb-hint-tag">{isFeishu ? '字段提示' : '示例数据'}</span>
+            <span>
+              {missingFields.length
                 ? `模板有 ${missingFields.length} 个字段未匹配，可点「编辑模板」重新绑定`
                 : '在表格里点一下任意一行即可切换记录'}
-          </span>
-        </div>
+            </span>
+          </div>
+        )}
 
         <div className="sb-preview">
           <div className="sb-preview-scroll">
@@ -264,17 +305,54 @@ export default function SidebarView({
         </div>
 
         <div className="sb-actions">
-          <div className="sb-scope">
-            {SCOPE_OPTIONS.map(([key, label]) => (
-              <button
-                key={key}
-                className={scope === key ? 'active' : ''}
-                onClick={() => setScope(key)}
-              >
-                {label}
-              </button>
-            ))}
+          <div className="sb-scope-row">
+            <div className="sb-scope">
+              {SCOPE_OPTIONS.map(([key, label]) => (
+                <button
+                  key={key}
+                  className={scope === key ? 'active' : ''}
+                  onClick={() => setScope(key)}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+            <span className="sb-plan-tag">标准版</span>
           </div>
+
+          <div className="sb-output-row">
+            <span className="sb-field-label">输出</span>
+            <label className="sb-check">
+              <input
+                type="checkbox"
+                checked={downloadChecked}
+                onChange={(e) => setDownloadChecked(e.target.checked)}
+              />
+              下载
+            </label>
+            <label className="sb-check">
+              <input
+                type="checkbox"
+                checked={attachChecked}
+                onChange={(e) => setAttachChecked(e.target.checked)}
+              />
+              另存附件
+            </label>
+            <button
+              type="button"
+              className="sb-attach-btn"
+              onClick={() =>
+                onToast?.(
+                  attachChecked
+                    ? '附件写入需在模板中绑定附件字段，当前可先打印或下载 PDF'
+                    : '请先勾选「另存附件」',
+                )
+              }
+            >
+              创建「排版打印附件」
+            </button>
+          </div>
+
           <div className="sb-file-row">
             <span className="sb-field-label">文件名</span>
             <input
@@ -284,9 +362,9 @@ export default function SidebarView({
               onChange={(e) => onRenameTemplate(e.target.value)}
             />
           </div>
+
           <div className="sb-btn-row">
             <button className="btn btn-primary sb-main-btn" onClick={onPrint}>
-              <Icon name="print" size={14} />
               打印
             </button>
             <button className="btn sb-main-btn" onClick={onDownload}>
@@ -321,6 +399,23 @@ export default function SidebarView({
           </div>
         </div>
       </div>
+
+      {pickerOpen && (
+        <TemplateModal
+          onClose={() => setPickerOpen(false)}
+          templates={templates || []}
+          activeId={activeId}
+          data={data}
+          currentRecord={current}
+          records={records}
+          onSwitchTemplate={onSwitchTemplate}
+          onNewTemplate={onNewTemplate}
+          onUseScenarioTemplate={onUseScenarioTemplate}
+          onGenerateFromFields={onGenerateFromFields}
+          onGenerateViewTemplate={onGenerateViewTemplate}
+          onToast={onToast}
+        />
+      )}
     </main>
   )
 }

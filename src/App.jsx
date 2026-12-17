@@ -8,7 +8,7 @@ import SignaturePad from './components/SignaturePad.jsx'
 import PrintRoot, { Sheet, getRenderPages } from './components/PrintSheet.jsx'
 import Icon from './components/Icon.jsx'
 import { getDemoDataset } from './data/demo.js'
-import { buildBlankTemplate, builtinTemplates, makeElement } from './lib/templates.js'
+import { TEXT_STYLE, buildBlankTemplate, builtinTemplates, makeElement } from './lib/templates.js'
 import { clamp, downloadJson, round, uid } from './lib/utils.js'
 import { loadFeishuTable, watchFeishuEvents } from './lib/feishu.js'
 
@@ -726,6 +726,119 @@ export default function App() {
     [templates, selectTemplate, history, data.source, applyDemoDataset, toast, isNarrow],
   )
 
+  const generateFromFields = useCallback(() => {
+    const skip = new Set(['明细', '教育经历', '产品图片', '员工照片'])
+    const fields = (data.fields || []).filter((f) => !skip.has(f.name))
+    const tpl = buildBlankTemplate(activeTemplate?.dataset || 'inventory')
+    tpl.name = `${data.tableName || '当前表'} · 字段排版`
+    const els = [
+      makeElement('text', {
+        x: 16,
+        y: 12,
+        w: 178,
+        h: 10,
+        text: tpl.name,
+        style: { ...TEXT_STYLE, fontSize: 16, bold: true, align: 'center', color: '#123B7A' },
+      }),
+      makeElement('line', {
+        x: 16,
+        y: 25,
+        w: 178,
+        h: 1,
+        style: { color: '#123B7A', thickness: 0.4, dashed: false },
+      }),
+    ]
+    const list = fields.slice(0, 26)
+    list.forEach((f, i) => {
+      const col = i % 2
+      const row = Math.floor(i / 2)
+      els.push(
+        makeElement('text', {
+          x: col === 0 ? 16 : 108,
+          y: 31 + row * 9,
+          w: 86,
+          h: 7,
+          text: `${f.name}：{{${f.name}}}`,
+          style: { ...TEXT_STYLE, fontSize: 9, lineHeight: 1.4 },
+        }),
+      )
+    })
+    if (!list.length) {
+      els.push(
+        makeElement('text', {
+          x: 16,
+          y: 40,
+          w: 178,
+          h: 10,
+          text: '当前数据表暂无可用字段',
+          style: { ...TEXT_STYLE, fontSize: 10, align: 'center', color: '#8A919F' },
+        }),
+      )
+    } else if (fields.length > list.length) {
+      els.push(
+        makeElement('text', {
+          x: 16,
+          y: 31 + 13 * 9,
+          w: 178,
+          h: 6,
+          text: `其余 ${fields.length - list.length} 个字段可在编辑器中补充`,
+          style: { ...TEXT_STYLE, fontSize: 8, color: '#8A919F' },
+        }),
+      )
+    }
+    tpl.elements = els
+    history.update((d) => ({ ...d, templates: [...d.templates, tpl], activeId: tpl.id }))
+    setSelectedElementId(null)
+    toast(`已按当前表字段生成「${tpl.name}」`)
+  }, [data.fields, data.tableName, activeTemplate, history, toast])
+
+  const generateViewTemplate = useCallback(() => {
+    const skip = new Set(['明细', '教育经历', '产品图片', '员工照片'])
+    const fields = (data.fields || []).filter((f) => !skip.has(f.name))
+    const tpl = buildBlankTemplate(activeTemplate?.dataset || 'inventory')
+    tpl.name = `${data.tableName || '当前表'} · 视图汇总`
+    tpl.singlePage = true
+    tpl.page = { width: 297, height: 210, bg: '#FFFFFF' }
+    const cols = fields.slice(0, 8).map((f) => ({ field: f.name, label: f.name, width: 32 }))
+    tpl.elements = [
+      makeElement('text', {
+        x: 12,
+        y: 10,
+        w: 273,
+        h: 10,
+        text: tpl.name,
+        style: { ...TEXT_STYLE, fontSize: 16, bold: true, align: 'center', color: '#123B7A' },
+      }),
+      makeElement('table', {
+        x: 12,
+        y: 24,
+        w: 273,
+        h: 172,
+        table: {
+          mode: 'records',
+          field: '',
+          columns: cols.length ? cols : [{ field: '内容', label: '内容', width: 40 }],
+          showHeader: true,
+          showSeq: true,
+          seqLabel: '序号',
+          minRows: 5,
+          style: {
+            fontSize: 8,
+            headerBg: '#EAF1FF',
+            headerColor: '#123B7A',
+            borderColor: '#9CA3AF',
+            zebra: false,
+            align: 'left',
+            padding: 1.2,
+          },
+        },
+      }),
+    ]
+    history.update((d) => ({ ...d, templates: [...d.templates, tpl], activeId: tpl.id }))
+    setSelectedElementId(null)
+    toast(`已生成视图汇总模板「${tpl.name}」`)
+  }, [data.fields, data.tableName, activeTemplate, history, toast])
+
   const exportTemplate = useCallback(() => {
     if (!activeTemplate) return
     downloadJson(`${activeTemplate.name || '排版模板'}.json`, activeTemplate)
@@ -1061,6 +1174,14 @@ export default function App() {
               onRefreshData={refreshData}
               onExportTemplate={exportTemplate}
               loadingData={loadingData}
+              templates={templates}
+              activeId={activeTemplate.id}
+              onSwitchTemplate={selectTemplate}
+              onNewTemplate={newTemplate}
+              onUseScenarioTemplate={useScenarioTemplate}
+              onGenerateFromFields={generateFromFields}
+              onGenerateViewTemplate={generateViewTemplate}
+              onToast={toast}
             />
           ) : (
             <main className="preview-viewport">

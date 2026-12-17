@@ -36,7 +36,7 @@ function collectTemplateFields(template) {
       ;(el.table.columns || []).forEach((c) => addText(c.field))
     }
   })
-  return [...names].filter(Boolean)
+  return [...names].filter((n) => n && !n.startsWith('__'))
 }
 
 function useViewportWidth() {

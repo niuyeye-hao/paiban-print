@@ -217,31 +217,39 @@ export default function App() {
   useEffect(() => {
     let cancelled = false
     ;(async () => {
-      const res = await loadFeishuTable()
-      if (cancelled) return
-      if (res === null) {
-        setSelectedIds(recordsRef.current.map((r) => rid(r)))
-      } else if (res.ok) {
-        applyFeishuResult(res)
-        const count = res.records.length
-        if (count) {
-          toast(`已连接飞书多维表格「${res.tableName}」，共 ${res.totalRecords || count} 条记录`)
-        } else {
-          toast(`已连接飞书多维表格「${res.tableName}」，当前暂无记录`)
-        }
-      } else {
-        setData({
-          source: 'feishu',
-          tableName: '未连接数据表',
-          fields: [],
-          records: [],
-          error: res.error || '读取飞书多维表格失败',
-        })
-        setSelectedIds([])
-        setCurrentIndex(0)
-        toast('读取飞书多维表格失败，请检查插件权限或刷新重试')
+      let res = null
+      try {
+        res = await loadFeishuTable()
+      } catch (e) {
+        res = { ok: false, error: e?.message || '读取飞书多维表格失败' }
       }
-      setLoadingData(false)
+      if (cancelled) return
+      try {
+        if (res === null) {
+          setSelectedIds(recordsRef.current.map((r) => rid(r)))
+        } else if (res.ok) {
+          applyFeishuResult(res)
+          const count = res.records.length
+          if (count) {
+            toast(`已连接飞书多维表格「${res.tableName}」，共 ${res.totalRecords || count} 条记录`)
+          } else {
+            toast(`已连接飞书多维表格「${res.tableName}」，当前暂无记录`)
+          }
+        } else {
+          setData({
+            source: 'feishu',
+            tableName: '未连接数据表',
+            fields: [],
+            records: [],
+            error: res.error || '读取飞书多维表格失败',
+          })
+          setSelectedIds([])
+          setCurrentIndex(0)
+          toast('读取飞书多维表格失败，请检查插件权限或刷新重试')
+        }
+      } finally {
+        setLoadingData(false)
+      }
     })()
     return () => {
       cancelled = true

@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import TopBar from './components/TopBar.jsx'
+import SidebarView from './components/SidebarView.jsx'
 import LeftPanel from './components/LeftPanel.jsx'
 import RightPanel from './components/RightPanel.jsx'
 import CanvasPage from './components/CanvasPage.jsx'
@@ -139,6 +140,7 @@ export default function App() {
   const [mode, setMode] = useState('preview')
   const [leftTab, setLeftTab] = useState('templates')
   const [selectedElementId, setSelectedElementId] = useState(null)
+  const [printScope, setPrintScope] = useState('current')
   const [signTarget, setSignTarget] = useState(null)
   const [zoom, setZoom] = useState(0.9)
   const [previewZoom, setPreviewZoom] = useState(0.9)
@@ -338,11 +340,23 @@ export default function App() {
     [records, mode],
   )
 
+  const templateFields = useMemo(
+    () => (activeTemplate ? collectTemplateFields(activeTemplate) : []),
+    [activeTemplate],
+  )
+
   const missingFields = useMemo(() => {
     if (!activeTemplate || data.source !== 'feishu' || !data.fields?.length) return []
     const fieldSet = new Set(data.fields.map((f) => f.name))
-    return collectTemplateFields(activeTemplate).filter((n) => !fieldSet.has(n))
-  }, [activeTemplate, data.source, data.fields])
+    return templateFields.filter((n) => !fieldSet.has(n))
+  }, [activeTemplate, data.source, data.fields, templateFields])
+
+  const matchedFields = useMemo(() => {
+    if (!templateFields.length) return 0
+    const fieldSet = new Set((data.fields || []).map((f) => f.name))
+    if (!fieldSet.size) return templateFields.length
+    return templateFields.filter((n) => fieldSet.has(n)).length
+  }, [templateFields, data.fields])
 
   const selectedElement = activeTemplate?.elements?.find((el) => el.id === selectedElementId) || null
 
@@ -719,10 +733,14 @@ export default function App() {
   const selectNoneRecords = useCallback(() => setSelectedIds([]), [])
 
   const previewRecords = useMemo(() => {
-    const chosen = records.filter((r) => selectedIds.includes(rid(r)))
-    if (chosen.length) return chosen
-    return records.length ? [currentRecord] : [{}]
-  }, [records, selectedIds, currentRecord])
+    if (!records.length) return [{}]
+    if (printScope === 'all') return records
+    if (printScope === 'selected') {
+      const chosen = records.filter((r) => selectedIds.includes(rid(r)))
+      return chosen.length ? chosen : [currentRecord]
+    }
+    return [currentRecord]
+  }, [records, selectedIds, currentRecord, printScope])
 
   const pages = useMemo(
     () => (activeTemplate ? getRenderPages(activeTemplate, previewRecords, records) : []),
@@ -730,9 +748,27 @@ export default function App() {
   )
 
   const handlePrint = useCallback(() => {
-    if (mode !== 'preview') setMode('preview')
-    setTimeout(() => window.print(), 320)
-  }, [mode])
+    const prevTitle = document.title
+    const fileName = (activeTemplate?.name || '排版打印').replace(/[\\/:*?"<>|]/g, '_')
+    document.title = fileName
+    const fire = () => {
+      window.print()
+      setTimeout(() => {
+        document.title = prevTitle
+      }, 800)
+    }
+    if (mode !== 'preview') {
+      setMode('preview')
+      setTimeout(fire, 320)
+    } else {
+      setTimeout(fire, 50)
+    }
+  }, [mode, activeTemplate])
+
+  const handleDownload = useCallback(() => {
+    toast('在打印对话框中选择「另存为 PDF」即可下载')
+    handlePrint()
+  }, [handlePrint, toast])
 
   // 键盘快捷键
   useEffect(() => {
@@ -814,39 +850,41 @@ export default function App() {
   return (
     <>
       <div id="app-shell" className="app-shell">
-        <TopBar
-          template={activeTemplate}
-          onRenameTemplate={(name) => updateTemplateMeta({ name })}
-          mode={mode}
-          setMode={(m) => {
-            setMode(m)
-            if (m === 'preview') setSelectedElementId(null)
-            else setSignTarget(null)
-            setLeftOpen(false)
-            setRightOpen(false)
-          }}
-          isNarrow={isNarrow}
-          leftOpen={leftOpen}
-          rightOpen={rightOpen}
-          onToggleLeft={() => {
-            setLeftOpen((v) => !v)
-            setRightOpen(false)
-          }}
-          onToggleRight={() => {
-            setRightOpen((v) => !v)
-            setLeftOpen(false)
-          }}
-          records={records}
-          currentIndex={safeIndex}
-          setCurrentIndex={selectRecordIndex}
-          selectedCount={previewRecords.length}
-          canUndo={history.past.length > 0}
-          canRedo={history.future.length > 0}
-          onUndo={history.undo}
-          onRedo={history.redo}
-          onPrint={handlePrint}
-          source={data.source === 'feishu' && data.error ? 'error' : data.source}
-        />
+        {!(isNarrow && mode === 'preview') && (
+          <TopBar
+            template={activeTemplate}
+            onRenameTemplate={(name) => updateTemplateMeta({ name })}
+            mode={mode}
+            setMode={(m) => {
+              setMode(m)
+              if (m === 'preview') setSelectedElementId(null)
+              else setSignTarget(null)
+              setLeftOpen(false)
+              setRightOpen(false)
+            }}
+            isNarrow={isNarrow}
+            leftOpen={leftOpen}
+            rightOpen={rightOpen}
+            onToggleLeft={() => {
+              setLeftOpen((v) => !v)
+              setRightOpen(false)
+            }}
+            onToggleRight={() => {
+              setRightOpen((v) => !v)
+              setLeftOpen(false)
+            }}
+            records={records}
+            currentIndex={safeIndex}
+            setCurrentIndex={selectRecordIndex}
+            selectedCount={previewRecords.length}
+            canUndo={history.past.length > 0}
+            canRedo={history.future.length > 0}
+            onUndo={history.undo}
+            onRedo={history.redo}
+            onPrint={handlePrint}
+            source={data.source === 'feishu' && data.error ? 'error' : data.source}
+          />
+        )}
 
         <div className="workspace">
           <div className={`panel-slot left-slot ${isNarrow ? 'drawer' : ''} ${isNarrow && leftOpen ? 'open' : ''}`}>
@@ -973,6 +1011,49 @@ export default function App() {
                 />
               </div>
             </>
+          ) : isNarrow ? (
+            <SidebarView
+              template={activeTemplate}
+              data={data}
+              records={records}
+              currentRecord={currentRecord}
+              currentIndex={safeIndex}
+              onSelectRecordIndex={selectRecordIndex}
+              pages={pages}
+              previewZoom={previewZoom}
+              setPreviewZoom={setPreviewZoom}
+              onFitZoom={fitPreviewZoom}
+              onToggleZoom={togglePreviewZoom}
+              scope={printScope}
+              setScope={setPrintScope}
+              matchedFields={matchedFields}
+              totalFields={templateFields.length}
+              missingFields={missingFields}
+              onOpenDrawer={() => {
+                setLeftOpen(true)
+                setRightOpen(false)
+              }}
+              onOpenTemplates={() => {
+                setLeftTab('templates')
+                setLeftOpen(true)
+                setRightOpen(false)
+              }}
+              onEdit={() => {
+                setMode('design')
+                setSelectedElementId(null)
+                setSignTarget(null)
+                setLeftOpen(false)
+                setRightOpen(false)
+              }}
+              onPrint={handlePrint}
+              onDownload={handleDownload}
+              onUpdatePage={updatePage}
+              onRenameTemplate={(name) => updateTemplateMeta({ name })}
+              onSign={openSign}
+              onRefreshData={refreshData}
+              onExportTemplate={exportTemplate}
+              loadingData={loadingData}
+            />
           ) : (
             <main className="preview-viewport">
               <div className="preview-toolbar">

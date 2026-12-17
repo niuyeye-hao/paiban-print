@@ -1,0 +1,326 @@
+import React, { useState } from 'react'
+import Icon from './Icon'
+import { Sheet } from './PrintSheet'
+import { PAGE_PRESETS } from '../lib/templates'
+import { clamp, recordLabel } from '../lib/utils'
+
+const SCOPE_OPTIONS = [
+  ['current', '当前行'],
+  ['selected', '选中行'],
+  ['all', '整个视图'],
+]
+
+export default function SidebarView({
+  template,
+  data,
+  records,
+  currentRecord,
+  currentIndex,
+  onSelectRecordIndex,
+  pages,
+  previewZoom,
+  setPreviewZoom,
+  onFitZoom,
+  onToggleZoom,
+  scope,
+  setScope,
+  matchedFields,
+  totalFields,
+  missingFields,
+  onOpenDrawer,
+  onOpenTemplates,
+  onEdit,
+  onPrint,
+  onDownload,
+  onUpdatePage,
+  onRenameTemplate,
+  onSign,
+  onRefreshData,
+  onExportTemplate,
+  loadingData,
+}) {
+  const [menuOpen, setMenuOpen] = useState(false)
+  const page = template.page
+  const landscape = page.width > page.height
+  const shortSide = Math.min(page.width, page.height)
+  const longSide = Math.max(page.width, page.height)
+  const preset =
+    PAGE_PRESETS.filter((p) => p.key !== 'custom').find(
+      (p) => Math.abs(Math.min(p.w, p.h) - shortSide) < 1 && Math.abs(Math.max(p.w, p.h) - longSide) < 1,
+    ) || null
+  const current = records[currentIndex] || records[0]
+  const noRecords = records.length === 0
+
+  const changePreset = (key) => {
+    const p = PAGE_PRESETS.find((x) => x.key === key)
+    if (!p) return
+    const w = landscape ? Math.max(p.w, p.h) : Math.min(p.w, p.h)
+    const h = landscape ? Math.min(p.w, p.h) : Math.max(p.w, p.h)
+    onUpdatePage({ width: w, height: h })
+  }
+
+  const changeOrientation = (value) => {
+    const nextLandscape = value === 'landscape'
+    if (nextLandscape === landscape) return
+    onUpdatePage({ width: page.height, height: page.width })
+  }
+
+  return (
+    <main className="sb-view">
+      <header className="sb-head">
+        <button className="icon-btn sb-menu-btn" onClick={onOpenDrawer} title="模板 / 数据 / 组件 / 模块 / 场景">
+          <Icon name="menu" size={18} />
+        </button>
+        <span className="sb-brand-mark">
+          <Icon name="page" size={16} />
+        </span>
+        <span className="sb-brand-name">排版打印</span>
+        <span className="sb-head-spacer" />
+        {loadingData && <span className="sb-loading">正在连接数据…</span>}
+      </header>
+
+      <div className="sb-scroll">
+        <div className="sb-card sb-data-card">
+          <span className={`sb-card-icon ${data.error ? 'error' : ''}`}>
+            <Icon name="database" size={16} />
+          </span>
+          <div className="sb-card-main">
+            <div className="sb-card-title">
+              {data.source === 'feishu' ? '数据表' : '演示数据'} · {(data.fields || []).length} 个字段
+            </div>
+            <div className="sb-card-desc">
+              {data.error
+                ? '读取数据失败，请检查插件权限后重试'
+                : data.source === 'feishu'
+                  ? '选中一条记录即可预览真实数据'
+                  : '在表格里点一下任意一行即可切换记录'}
+            </div>
+          </div>
+        </div>
+
+        {records.length > 0 && (
+          <div className="sb-record-row">
+            <button
+              className="icon-btn"
+              disabled={records.length <= 1}
+              onClick={() => onSelectRecordIndex((currentIndex - 1 + records.length) % records.length)}
+              title="上一条记录"
+            >
+              <Icon name="left" size={15} />
+            </button>
+            <select
+              className="record-select sb-record-select"
+              value={current?.recordId || current?.__recordId || ''}
+              onChange={(e) => {
+                const idx = records.findIndex((r) => (r.recordId || r.__recordId) === e.target.value)
+                if (idx >= 0) onSelectRecordIndex(idx)
+              }}
+            >
+              {records.map((r, i) => (
+                <option key={r.recordId || r.__recordId || i} value={r.recordId || r.__recordId || ''}>
+                  {i + 1}. {recordLabel(r, i)}
+                </option>
+              ))}
+            </select>
+            <button
+              className="icon-btn"
+              disabled={records.length <= 1}
+              onClick={() => onSelectRecordIndex((currentIndex + 1) % records.length)}
+              title="下一条记录"
+            >
+              <Icon name="right" size={15} />
+            </button>
+            <span className="sb-record-count">
+              {records.length ? currentIndex + 1 : 0}/{records.length}
+            </span>
+          </div>
+        )}
+
+        <div className="sb-card sb-tpl-card">
+          <div className="sb-tpl-top">
+            <span className="sb-tpl-name" title={template.name}>
+              {template.name}
+            </span>
+            <span className="sb-tag">{template.singlePage ? '汇总' : '记录'}</span>
+          </div>
+          <div className={`sb-match ${missingFields.length ? 'warn' : ''}`}>
+            匹配 {matchedFields}/{totalFields} 个字段
+            {missingFields.length ? ` · 缺少 ${missingFields.slice(0, 2).join('、')}${missingFields.length > 2 ? ' 等' : ''}` : ''}
+          </div>
+          <div className="sb-tpl-actions">
+            <button className="btn sb-btn" onClick={onOpenTemplates}>
+              切换模板
+              <Icon name="chevronDown" size={12} />
+            </button>
+            <button className="btn sb-btn sb-edit-btn" onClick={onEdit}>
+              <Icon name="edit" size={13} />
+              编辑模板
+            </button>
+          </div>
+        </div>
+
+        <div className="sb-card sb-paper-card">
+          <div className="sb-field">
+            <span className="sb-field-label">纸张</span>
+            <select
+              className="select-input sb-select"
+              value={preset?.key || ''}
+              onChange={(e) => changePreset(e.target.value)}
+            >
+              {!preset && <option value="">自定义</option>}
+              {PAGE_PRESETS.filter((p) => p.key !== 'custom').map((p) => (
+                <option key={p.key} value={p.key}>
+                  {p.label}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="sb-field">
+            <span className="sb-field-label">方向</span>
+            <select
+              className="select-input sb-select"
+              value={landscape ? 'landscape' : 'portrait'}
+              onChange={(e) => changeOrientation(e.target.value)}
+            >
+              <option value="portrait">纵向</option>
+              <option value="landscape">横向</option>
+            </select>
+          </div>
+        </div>
+
+        <div className="sb-hint-bar">
+          <span className="sb-hint-tag">{data.source === 'feishu' ? '真实数据' : '示例数据'}</span>
+          <span>
+            {data.error
+              ? '无法读取数据表，请点击下方重试'
+              : missingFields.length
+                ? `模板有 ${missingFields.length} 个字段未匹配，可点「编辑模板」重新绑定`
+                : '在表格里点一下任意一行即可切换记录'}
+          </span>
+        </div>
+
+        <div className="sb-preview">
+          <div className="sb-preview-scroll">
+            {noRecords ? (
+              <div className="data-empty-state">
+                <Icon name="database" size={26} />
+                <div className="data-empty-title">
+                  {data.error ? '读取飞书多维表格失败' : '当前数据表暂无记录'}
+                </div>
+                <div className="data-empty-desc">
+                  {data.error
+                    ? `${data.error}，请确认插件已获得当前多维表格的访问权限后重试。`
+                    : '请先在多维表格中添加记录，再点击下方按钮重新读取数据。'}
+                </div>
+                <button className="btn btn-primary" onClick={onRefreshData}>
+                  <Icon name="refresh" size={14} />
+                  重新读取数据
+                </button>
+              </div>
+            ) : (
+              pages.map((p, i) => (
+                <div
+                  className="preview-block sb-preview-block"
+                  key={i}
+                  onDoubleClick={onToggleZoom}
+                  title="双击放大 / 缩小"
+                >
+                  <div className="preview-paper" style={{ zoom: previewZoom }}>
+                    <Sheet
+                      template={template}
+                      record={p.record}
+                      ctx={p.ctx}
+                      sigKey={p.sigKey}
+                      mode="preview"
+                      onSign={onSign}
+                    />
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+          <div className="sb-zoom-pill">
+            <button
+              onClick={() => setPreviewZoom((z) => clamp(Math.round((z - 0.1) * 100) / 100, 0.3, 2))}
+              title="缩小"
+            >
+              −
+            </button>
+            <span>{Math.round(previewZoom * 100)}%</span>
+            <button
+              onClick={() => setPreviewZoom((z) => clamp(Math.round((z + 0.1) * 100) / 100, 0.3, 2))}
+              title="放大"
+            >
+              +
+            </button>
+            <span className="sb-pill-sep" />
+            <button onClick={onFitZoom} title="适应宽度">
+              适应
+            </button>
+          </div>
+          <div className="sb-page-pill">
+            第 {pages.length ? 1 : 0} / {pages.length} 页
+          </div>
+        </div>
+
+        <div className="sb-actions">
+          <div className="sb-scope">
+            {SCOPE_OPTIONS.map(([key, label]) => (
+              <button
+                key={key}
+                className={scope === key ? 'active' : ''}
+                onClick={() => setScope(key)}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          <div className="sb-file-row">
+            <span className="sb-field-label">文件名</span>
+            <input
+              className="text-input sb-file-input"
+              value={template.name || ''}
+              placeholder="文件名"
+              onChange={(e) => onRenameTemplate(e.target.value)}
+            />
+          </div>
+          <div className="sb-btn-row">
+            <button className="btn btn-primary sb-main-btn" onClick={onPrint}>
+              <Icon name="print" size={14} />
+              打印
+            </button>
+            <button className="btn sb-main-btn" onClick={onDownload}>
+              下载 PDF
+            </button>
+            <div className="sb-more-wrap">
+              <button className="btn sb-main-btn" onClick={() => setMenuOpen((v) => !v)}>
+                更多格式
+                <Icon name="chevronDown" size={12} />
+              </button>
+              {menuOpen && (
+                <div className="sb-more-menu" onMouseLeave={() => setMenuOpen(false)}>
+                  <button
+                    onClick={() => {
+                      setMenuOpen(false)
+                      onExportTemplate?.()
+                    }}
+                  >
+                    导出模板 JSON
+                  </button>
+                  <button
+                    onClick={() => {
+                      setMenuOpen(false)
+                      onDownload?.()
+                    }}
+                  >
+                    另存为 PDF
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      </div>
+    </main>
+  )
+}

@@ -1575,6 +1575,10 @@ button {
   gap: 24px;
 }
 
+.preview-mobile-hint {
+  display: none;
+}
+
 .preview-block {
   display: flex;
   flex-direction: column;
@@ -2118,7 +2122,7 @@ button {
     flex: 1;
     min-width: 70px;
     max-width: 180px;
-    font-size: 13px;
+    font-size: 14px;
     padding: 0 6px;
   }
 
@@ -2132,7 +2136,9 @@ button {
   }
 
   .record-select {
-    width: 108px;
+    width: 112px;
+    height: 30px;
+    font-size: 12.5px;
   }
 
   .switch-count {
@@ -2156,8 +2162,9 @@ button {
   }
 
   .tb-print {
-    padding: 0 9px;
-    font-size: 12px;
+    height: 30px;
+    padding: 0 10px;
+    font-size: 13px;
   }
 
   .tb-print svg {
@@ -2165,13 +2172,31 @@ button {
   }
 
   .tb-edit {
-    height: 28px;
-    padding: 0 9px;
-    font-size: 12px;
+    height: 30px;
+    padding: 0 10px;
+    font-size: 13px;
   }
 
   .tb-edit svg {
     display: none;
+  }
+
+  .preview-title {
+    font-size: 14px;
+  }
+
+  .preview-desc {
+    font-size: 12px;
+  }
+
+  .preview-mobile-hint {
+    display: block;
+    flex-shrink: 0;
+    padding: 5px 10px;
+    background: #f7f8fa;
+    border-bottom: 1px solid #e5e6eb;
+    font-size: 11.5px;
+    color: #8a919f;
   }
 
   .mismatch-banner {
@@ -2276,7 +2301,7 @@ button {
   }
 
   .preview-label {
-    font-size: 11px;
+    font-size: 12px;
   }
 
   .sig-modal-mask {
@@ -2299,4 +2324,9 @@ button {
     padding: 10px 12px 12px;
     flex-wrap: wrap;
   }
+}
+
+/* 隐藏托管平台注入的角标，避免遮挡右下角缩放条 */
+#nl-badge-frame {
+  display: none !important;
 }

@@ -758,7 +758,7 @@ export default function App() {
     const pagePxW = activeTemplate.page.width * PX_PER_MM
     const avail = Math.max(180, viewportWidth - (isNarrow ? 20 : 96))
     const fit = Math.round(Math.min(1, Math.max(0.25, avail / pagePxW)) * 100) / 100
-    setPreviewZoom(isNarrow ? Math.max(fit, 0.9) : fit)
+    setPreviewZoom(isNarrow ? Math.max(fit, 1.2) : fit)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mode, isNarrow, doc.activeId, activeTemplate.page.width])
 
@@ -941,6 +941,7 @@ export default function App() {
                   </button>
                 </div>
               </div>
+              <div className="preview-mobile-hint">左右滑动查看完整页面 · 右下角可缩放或点「适应宽度」</div>
               <div className="preview-scroll">
                 {missingFields.length > 0 && (
                   <div className="mismatch-banner">

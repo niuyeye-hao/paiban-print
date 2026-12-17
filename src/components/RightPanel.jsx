@@ -567,7 +567,103 @@ export default function RightPanel({
           </Section>
         )}
 
-        {el.type !== 'text' && el.type !== 'line' && el.type !== 'signature' && (
+        {el.type === 'rect' && (
+          <Section title="矩形样式">
+            <Row label="填充色">
+              <ColorInput value={st.fill} allowTransparent onChange={(v) => updateStyle({ fill: v })} />
+            </Row>
+            <div className="grid2">
+              <Row label="边框">
+                <NumInput value={st.borderWidth} step={0.1} min={0} max={5} suffix="mm" onChange={(v) => updateStyle({ borderWidth: v })} />
+              </Row>
+              <Row label="边框色">
+                <ColorInput value={st.borderColor} onChange={(v) => updateStyle({ borderColor: v || '#C7D6F5' })} />
+              </Row>
+              <Row label="圆角">
+                <NumInput value={st.radius} step={0.5} min={0} max={30} suffix="mm" onChange={(v) => updateStyle({ radius: v })} />
+              </Row>
+              <Row label="透明度">
+                <NumInput value={st.opacity ?? 1} step={0.1} min={0} max={1} onChange={(v) => updateStyle({ opacity: v })} />
+              </Row>
+            </div>
+          </Section>
+        )}
+
+        {el.type === 'checkbox' && (
+          <Section title="复选框">
+            <Row label="文字">
+              <input
+                className="text-input"
+                value={el.text || ''}
+                placeholder="例如：已确认"
+                onChange={(e) => update({ text: e.target.value })}
+              />
+            </Row>
+            <Row label="绑定字段" tip="字段值为 是/true/1 等非空值时显示为已勾选">
+              <select className="select-input" value={el.field || ''} onChange={(e) => update({ field: e.target.value })}>
+                <option value="">不绑定（固定勾选状态）</option>
+                {fieldNames.map((n) => (
+                  <option key={n} value={n}>
+                    {n}
+                  </option>
+                ))}
+              </select>
+            </Row>
+            {!el.field && (
+              <Row label="默认勾选">
+                <label className="check-label">
+                  <input type="checkbox" checked={!!el.checked} onChange={(e) => update({ checked: e.target.checked })} />
+                  <span>显示为已勾选</span>
+                </label>
+              </Row>
+            )}
+            <div className="grid2">
+              <Row label="字号">
+                <NumInput value={st.fontSize} step={0.5} min={5} max={40} suffix="pt" onChange={(v) => updateStyle({ fontSize: v })} />
+              </Row>
+              <Row label="颜色">
+                <ColorInput value={st.color} onChange={(v) => updateStyle({ color: v || '#1F2329' })} />
+              </Row>
+            </div>
+            <Row label="勾选框颜色">
+              <ColorInput value={st.boxColor} onChange={(v) => updateStyle({ boxColor: v || '#1F2329' })} />
+            </Row>
+          </Section>
+        )}
+
+        {el.type === 'seal' && (
+          <Section title="印章">
+            <Row label="印章文字">
+              <input
+                className="text-input"
+                value={el.text || ''}
+                placeholder="公司名称"
+                onChange={(e) => update({ text: e.target.value })}
+              />
+            </Row>
+            <Row label="副文字">
+              <input
+                className="text-input"
+                value={el.sub || ''}
+                placeholder="合同专用章"
+                onChange={(e) => update({ sub: e.target.value })}
+              />
+            </Row>
+            <div className="grid2">
+              <Row label="字号">
+                <NumInput value={st.fontSize} step={0.5} min={4} max={30} suffix="pt" onChange={(v) => updateStyle({ fontSize: v })} />
+              </Row>
+              <Row label="旋转">
+                <NumInput value={st.rotate ?? -12} step={1} min={-180} max={180} suffix="°" onChange={(v) => updateStyle({ rotate: v })} />
+              </Row>
+            </div>
+            <Row label="颜色">
+              <ColorInput value={st.color} onChange={(v) => updateStyle({ color: v || '#D93025' })} />
+            </Row>
+          </Section>
+        )}
+
+        {!['text', 'line', 'signature', 'rect', 'checkbox', 'seal'].includes(el.type) && (
           <Section title="通用样式">
             <Row label="边框">
               <NumInput value={st.borderWidth} step={0.1} min={0} suffix="mm" onChange={(v) => updateStyle({ borderWidth: v })} />

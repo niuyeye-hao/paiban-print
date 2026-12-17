@@ -33,6 +33,32 @@ const PATHS = {
     </>
   ),
   line: <path d="M3 12h18" />,
+  rect: (
+    <>
+      <rect x="3" y="5" width="18" height="14" rx="2" />
+    </>
+  ),
+  checkbox: (
+    <>
+      <rect x="4" y="4" width="16" height="16" rx="3" />
+      <path d="M8 12.2l2.8 2.8 5.2-6" />
+    </>
+  ),
+  seal: (
+    <>
+      <circle cx="12" cy="12" r="9" />
+      <circle cx="12" cy="12" r="5.5" />
+      <path d="M12 9.2l.9 1.9 2.1.3-1.5 1.5.4 2.1-1.9-1-1.9 1 .4-2.1-1.5-1.5 2.1-.3z" />
+    </>
+  ),
+  module: (
+    <>
+      <rect x="3" y="3" width="8" height="8" rx="1.5" />
+      <rect x="13" y="3" width="8" height="8" rx="1.5" />
+      <rect x="3" y="13" width="8" height="8" rx="1.5" />
+      <rect x="13" y="13" width="8" height="8" rx="1.5" />
+    </>
+  ),
   undo: <path d="M9 14L4 9l5-5M4 9h10a6 6 0 010 12h-3" />,
   redo: <path d="M15 14l5-5-5-5M20 9H10a6 6 0 000 12h3" />,
   print: (

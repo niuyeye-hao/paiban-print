@@ -305,6 +305,122 @@ export default function ElementView({
     )
   }
 
+  if (el.type === 'rect') {
+    const st = el.style || {}
+    return (
+      <div
+        style={{
+          ...base,
+          background: st.fill || '#F5F8FF',
+          border: st.borderWidth ? `${st.borderWidth}mm solid ${st.borderColor || '#C7D6F5'}` : 'none',
+          borderRadius: `${st.radius || 0}mm`,
+          opacity: st.opacity ?? 1,
+        }}
+      />
+    )
+  }
+
+  if (el.type === 'checkbox') {
+    const st = el.style || {}
+    let checked = false
+    if (el.field) {
+      const v = String(resolveText(record?.[el.field] ?? '', record, ctx) ?? '').trim().toLowerCase()
+      checked = !!(v && !['否', 'false', '0', 'no', 'n', '未', '无'].includes(v))
+    } else {
+      checked = !!el.checked
+    }
+    const boxSize = Math.max(2.6, Math.min(el.h * 0.78, 5))
+    return (
+      <div
+        style={{
+          ...base,
+          display: 'flex',
+          alignItems: 'center',
+          gap: '1.5mm',
+          fontSize: `${st.fontSize || 9.5}pt`,
+          color: st.color || '#1F2329',
+          lineHeight: 1.25,
+        }}
+      >
+        <span
+          style={{
+            width: `${boxSize}mm`,
+            height: `${boxSize}mm`,
+            border: `0.3mm solid ${st.boxColor || '#1F2329'}`,
+            borderRadius: '0.6mm',
+            display: 'inline-flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            flexShrink: 0,
+            boxSizing: 'border-box',
+          }}
+        >
+          {checked && (
+            <svg viewBox="0 0 24 24" width="100%" height="100%" fill="none" stroke={st.boxColor || '#1F2329'} strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M5 12.5l4.5 4.5L19 7.5" />
+            </svg>
+          )}
+        </span>
+        <span style={{ whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>
+          {resolveText(el.text || '', record, ctx)}
+        </span>
+      </div>
+    )
+  }
+
+  if (el.type === 'seal') {
+    const st = el.style || {}
+    const color = st.color || '#D93025'
+    const label = resolveText(el.text || '', record, ctx)
+    const sub = resolveText(el.sub || '', record, ctx)
+    return (
+      <div
+        style={{
+          ...base,
+          overflow: 'visible',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          transform: `rotate(${st.rotate ?? -12}deg)`,
+        }}
+      >
+        <div
+          style={{
+            width: '100%',
+            height: '100%',
+            borderRadius: '50%',
+            border: `0.8mm solid ${color}`,
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'center',
+            justifyContent: 'center',
+            color,
+            boxSizing: 'border-box',
+            position: 'relative',
+            padding: '2mm',
+            textAlign: 'center',
+          }}
+        >
+          <div
+            style={{
+              position: 'absolute',
+              inset: '1.2mm',
+              borderRadius: '50%',
+              border: `0.25mm solid ${color}`,
+              opacity: 0.85,
+            }}
+          />
+          <div style={{ fontSize: `${st.fontSize || 7.5}pt`, fontWeight: 700, lineHeight: 1.25 }}>{label}</div>
+          {sub && (
+            <div style={{ fontSize: `${Math.max(5, (st.fontSize || 7.5) - 1.5)}pt`, marginTop: '0.6mm', letterSpacing: '0.3mm' }}>
+              {sub}
+            </div>
+          )}
+        </div>
+      </div>
+    )
+  }
+
   if (el.type === 'signature') {
     const data = signature?.dataUrl
     if (data) {

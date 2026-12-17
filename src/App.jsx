@@ -454,6 +454,47 @@ export default function App() {
     [activeTemplate, addElementWith],
   )
 
+  const insertModule = useCallback(
+    (mod) => {
+      const page = activeTemplate.page
+      const modW = mod.width || 178
+      const modH = mod.height || 30
+      const scale = Math.min(1, (page.width - 24) / modW)
+      const els = mod.build()
+      const offsetX = round((page.width - modW * scale) / 2, 0.5)
+      const count = activeTemplate.elements.length
+      const maxY = Math.max(2, page.height - modH * scale - 2)
+      const offsetY = clamp(round(20 + (count % 4) * 6, 0.5), 2, maxY)
+      const placed = els.map((el) => {
+        const w = round(Math.max(1, el.w * scale), 0.5)
+        const h = round(Math.max(1, el.h * scale), 0.5)
+        const next = {
+          ...el,
+          x: round(clamp(offsetX + el.x * scale, 0, Math.max(0, page.width - w)), 0.5),
+          y: round(clamp(offsetY + el.y * scale, 0, Math.max(0, page.height - h)), 0.5),
+          w,
+          h,
+        }
+        if (scale < 1 && el.type === 'text') {
+          next.style = {
+            ...(el.style || {}),
+            fontSize: round(Math.max(6, (el.style?.fontSize || 10) * scale), 0.5),
+          }
+        }
+        return next
+      })
+      updateActive((t) => ({ ...t, elements: [...t.elements, ...placed] }))
+      setSelectedElementId(placed[0]?.id || null)
+      setMode('design')
+      if (isNarrow) {
+        setLeftOpen(false)
+        setRightOpen(true)
+      }
+      toast(`已添加模块「${mod.name}」（${placed.length} 个元素）`)
+    },
+    [activeTemplate, updateActive, isNarrow, toast],
+  )
+
   const insertField = useCallback(
     (field) => {
       let el
@@ -821,6 +862,7 @@ export default function App() {
             onSelectNone={selectNoneRecords}
             onInsertField={insertField}
             onAddElement={addElement}
+            onInsertModule={insertModule}
             onRefreshData={refreshData}
             />
           </div>

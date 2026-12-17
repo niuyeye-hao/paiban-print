@@ -3,6 +3,7 @@ import Icon from './Icon'
 import { Sheet } from './PrintSheet'
 import { ELEMENT_META } from '../lib/templates'
 import { SCENARIO_CATEGORIES, scenarioTemplateCount } from '../lib/scenarioTemplates'
+import { MODULE_CATEGORIES } from '../lib/modules'
 import { getDemoDataset } from '../data/demo'
 import { recordLabel, sigKeyOf } from '../lib/utils'
 
@@ -59,6 +60,7 @@ export default function LeftPanel({
   onSelectNone,
   onInsertField,
   onAddElement,
+  onInsertModule,
   onRefreshData,
 }) {
   const fileRef = useRef(null)
@@ -109,6 +111,10 @@ export default function LeftPanel({
         <button className={tab === 'components' ? 'active' : ''} onClick={() => setTab('components')}>
           <Icon name="components" size={15} />
           组件
+        </button>
+        <button className={tab === 'modules' ? 'active' : ''} onClick={() => setTab('modules')}>
+          <Icon name="module" size={15} />
+          模块
         </button>
         <button className={tab === 'scenarios' ? 'active' : ''} onClick={() => setTab('scenarios')}>
           <Icon name="library" size={15} />
@@ -182,6 +188,49 @@ export default function LeftPanel({
             </button>
             <input ref={fileRef} type="file" accept=".json,application/json" hidden onChange={handleImportFile} />
           </div>
+        </div>
+      )}
+
+      {tab === 'modules' && (
+        <div className="lp-body">
+          <div className="scenario-hero">
+            <div className="scenario-hero-title">
+              <Icon name="module" size={14} />
+              模块预制
+            </div>
+            <div className="scenario-hero-desc">
+              预制好的表头、信息栏、明细表、签章栏、页脚等组合，一键插入后可直接修改文字和字段。
+            </div>
+          </div>
+          {MODULE_CATEGORIES.map((cat) => (
+            <div key={cat.key} className="sc-group">
+              <div className="sc-group-head">
+                <span className="sc-group-title">{cat.label}</span>
+                <span className="sc-group-desc">{cat.desc}</span>
+              </div>
+              <div className="module-list">
+                {cat.modules.map((mod) => (
+                  <button
+                    key={mod.id}
+                    type="button"
+                    className="module-card"
+                    onClick={() => onInsertModule(mod)}
+                  >
+                    <span className="module-icon">
+                      <Icon name={mod.icon || 'module'} size={16} />
+                    </span>
+                    <span className="module-main">
+                      <span className="module-name">{mod.name}</span>
+                      <span className="module-desc">{mod.desc}</span>
+                    </span>
+                    <span className="module-add">
+                      <Icon name="plus" size={14} />
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          ))}
         </div>
       )}
 
@@ -392,6 +441,7 @@ export default function LeftPanel({
               <li>文本中写 {'{{字段名}}'} 即可在打印时替换为记录数据。</li>
               <li>表格元素支持「明细数组」和「整表记录」两种数据源。</li>
               <li>选中元素后按 Delete 删除，方向键微调 1mm，Shift+方向键 5mm。</li>
+              <li>「模块」页签提供表头、信息栏、明细表、签章栏、页脚等预制组合，一键插入。</li>
               <li>「签名区」组件在预览时可点击手写签名，每条记录分别保存。</li>
               <li>点击右上角「退出」返回预览，再点「打印 / 导出 PDF」输出。</li>
             </ul>

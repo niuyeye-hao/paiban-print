@@ -823,6 +823,85 @@ button {
   justify-content: center;
 }
 
+.module-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.module-card {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 8px 9px;
+  border: 1px solid #e5e6eb;
+  border-radius: 8px;
+  background: #fff;
+  text-align: left;
+}
+
+.module-card:hover {
+  border-color: #3370ff;
+  background: #f7faff;
+  box-shadow: 0 2px 8px rgba(51, 112, 255, 0.1);
+}
+
+.module-icon {
+  width: 30px;
+  height: 30px;
+  border-radius: 7px;
+  background: #eaf1ff;
+  color: #3370ff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.module-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.module-name {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #1f2329;
+  line-height: 1.3;
+}
+
+.module-desc {
+  font-size: 11px;
+  color: #8a919f;
+  line-height: 1.35;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+
+.module-add {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  background: #f2f3f5;
+  color: #4e5969;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.module-card:hover .module-add {
+  background: #3370ff;
+  color: #fff;
+}
+
 .comp-label {
   font-size: 12.5px;
   font-weight: 600;

@@ -18,6 +18,9 @@ export const ELEMENT_META = [
   { type: 'barcode', label: '条形码', desc: 'Code128 / Code39', icon: 'barcode' },
   { type: 'signature', label: '签名区', desc: '手写签名，支持多处签名', icon: 'signature' },
   { type: 'line', label: '线条', desc: '分隔线 / 表单框线', icon: 'line' },
+  { type: 'rect', label: '矩形', desc: '色块 / 边框 / 底纹', icon: 'rect' },
+  { type: 'checkbox', label: '复选框', desc: '绑定字段勾选标记', icon: 'checkbox' },
+  { type: 'seal', label: '印章', desc: '圆形电子印章', icon: 'seal' },
 ]
 
 export const ELEMENT_LABELS = {
@@ -28,6 +31,9 @@ export const ELEMENT_LABELS = {
   barcode: '条形码',
   signature: '签名区',
   line: '线条',
+  rect: '矩形',
+  checkbox: '复选框',
+  seal: '印章',
 }
 
 export const TEXT_STYLE = {
@@ -138,6 +144,38 @@ export function makeElement(type, partial = {}) {
       field: '',
       fit: 'contain',
       style: { radius: 0, borderWidth: 0, borderColor: '#D0D3D6' },
+      ...partial,
+    }
+  }
+  if (type === 'rect') {
+    return {
+      ...base,
+      w: 80,
+      h: 20,
+      style: { fill: '#F5F8FF', borderWidth: 0.3, borderColor: '#C7D6F5', radius: 1.5, opacity: 1 },
+      ...partial,
+    }
+  }
+  if (type === 'checkbox') {
+    return {
+      ...base,
+      w: 50,
+      h: 7,
+      field: '',
+      text: '已确认',
+      checked: false,
+      style: { fontSize: 9.5, color: '#1F2329', boxColor: '#1F2329' },
+      ...partial,
+    }
+  }
+  if (type === 'seal') {
+    return {
+      ...base,
+      w: 38,
+      h: 38,
+      text: '公司名称',
+      sub: '合同专用章',
+      style: { color: '#D93025', rotate: -12, fontSize: 7.5 },
       ...partial,
     }
   }

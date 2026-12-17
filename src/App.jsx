@@ -329,12 +329,12 @@ export default function App() {
       if (!records.length) return
       const next = clamp(idx, 0, records.length - 1)
       setCurrentIndex(next)
-      if (mode === 'preview' && selectedIds.length <= 1) {
+      if (mode === 'preview') {
         const id = rid(records[next])
         if (id) setSelectedIds([id])
       }
     },
-    [records, mode, selectedIds.length],
+    [records, mode],
   )
 
   const missingFields = useMemo(() => {

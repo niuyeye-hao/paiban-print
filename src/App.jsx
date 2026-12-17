@@ -791,7 +791,7 @@ export default function App() {
   const previewFit = useMemo(() => {
     if (!activeTemplate) return 1
     const pagePxW = activeTemplate.page.width * PX_PER_MM
-    const avail = Math.max(180, viewportWidth - (isNarrow ? 20 : 96))
+    const avail = Math.max(180, viewportWidth - (isNarrow ? 26 : 96))
     return Math.round(Math.min(1, Math.max(0.25, avail / pagePxW)) * 100) / 100
   }, [activeTemplate, viewportWidth, isNarrow])
 

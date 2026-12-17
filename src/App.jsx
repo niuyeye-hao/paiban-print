@@ -188,6 +188,7 @@ export default function App() {
   const isNarrow = viewportWidth <= 860
   const [leftOpen, setLeftOpen] = useState(false)
   const [rightOpen, setRightOpen] = useState(false)
+  const [leftCollapsed, setLeftCollapsed] = useState(false)
   const viewportRef = useRef(null)
   const toastTimer = useRef(null)
   const recordsRef = useRef(data.records)
@@ -1055,7 +1056,23 @@ export default function App() {
         )}
 
         <div className="workspace">
-          <div className={`panel-slot left-slot ${isNarrow ? 'drawer' : ''} ${isNarrow && leftOpen ? 'open' : ''}`}>
+          {!isNarrow && leftCollapsed && (
+            <div className="left-rail">
+              <button
+                className="icon-btn"
+                onClick={() => setLeftCollapsed(false)}
+                title="展开左侧面板"
+              >
+                <Icon name="menu" size={16} />
+              </button>
+            </div>
+          )}
+
+          <div
+            className={`panel-slot left-slot ${isNarrow ? 'drawer' : ''} ${
+              isNarrow && leftOpen ? 'open' : ''
+            } ${!isNarrow && leftCollapsed ? 'collapsed' : ''}`}
+          >
             <LeftPanel
             tab={leftTab}
             setTab={setLeftTab}
@@ -1078,6 +1095,10 @@ export default function App() {
             onAddElement={addElement}
             onInsertModule={insertModule}
             onRefreshData={refreshData}
+            onCollapse={() => {
+              if (isNarrow) setLeftOpen(false)
+              else setLeftCollapsed(true)
+            }}
             />
           </div>
 

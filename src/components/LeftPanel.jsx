@@ -62,6 +62,7 @@ export default function LeftPanel({
   onAddElement,
   onInsertModule,
   onRefreshData,
+  onCollapse,
 }) {
   const fileRef = useRef(null)
   const [keyword, setKeyword] = useState('')
@@ -120,6 +121,11 @@ export default function LeftPanel({
           <Icon name="library" size={15} />
           场景
         </button>
+        {onCollapse && (
+          <button className="lp-collapse" onClick={onCollapse} title="收起面板">
+            <Icon name="left" size={14} />
+          </button>
+        )}
       </div>
 
       {tab === 'templates' && (

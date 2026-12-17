@@ -339,6 +339,7 @@ button {
 
 /* ============ Left Panel ============ */
 .left-panel {
+  position: relative;
   width: 262px;
   flex-shrink: 0;
   background: #fff;
@@ -346,6 +347,42 @@ button {
   display: flex;
   flex-direction: column;
   min-height: 0;
+}
+
+.lp-tabs .lp-collapse {
+  flex: none;
+  position: absolute;
+  top: 11px;
+  right: -11px;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 1px solid #e5e6eb;
+  border-radius: 50%;
+  background: #fff;
+  color: #6b7280;
+  box-shadow: 0 1px 4px rgba(15, 23, 42, 0.12);
+  z-index: 8;
+}
+
+.lp-tabs .lp-collapse:hover {
+  background: #f5f6f7;
+  color: #1f2329;
+}
+
+.left-rail {
+  width: 34px;
+  flex-shrink: 0;
+  background: #fff;
+  border-right: 1px solid #e5e6eb;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding-top: 10px;
+}
+
+.panel-slot.collapsed {
+  display: none;
 }
 
 .lp-tabs {

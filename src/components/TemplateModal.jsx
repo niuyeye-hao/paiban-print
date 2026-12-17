@@ -79,12 +79,6 @@ function TemplateCard({ item, matched, total, badge, onUse }) {
   return (
     <div className="tm-card" onClick={onUse}>
       <div className="tm-thumb">
-        <span className="tm-watermark">
-          <span className="tm-wm-logo">
-            <Icon name="page" size={9} />
-          </span>
-          智能排版打印
-        </span>
         {badge && <span className="tm-badge">{badge}</span>}
         <TemplateThumb template={template} record={record} records={records} />
       </div>

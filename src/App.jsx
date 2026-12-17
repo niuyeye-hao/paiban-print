@@ -18,6 +18,26 @@ function rid(rec) {
   return rec?.recordId || rec?.__recordId
 }
 
+function collectTemplateFields(template) {
+  const names = new Set()
+  const addText = (s) => {
+    if (typeof s !== 'string') return
+    const re = /\{\{\s*([^{}]+?)\s*\}\}/g
+    let m
+    while ((m = re.exec(s))) names.add(m[1].trim())
+  }
+  ;(template?.elements || []).forEach((el) => {
+    addText(el.text)
+    addText(el.data)
+    addText(el.field)
+    if (el.table) {
+      addText(el.table.field)
+      ;(el.table.columns || []).forEach((c) => addText(c.field))
+    }
+  })
+  return [...names].filter(Boolean)
+}
+
 function useViewportWidth() {
   const [w, setW] = useState(() => (typeof window !== 'undefined' ? window.innerWidth : 1440))
   useEffect(() => {
@@ -116,7 +136,7 @@ export default function App() {
   const [loadingData, setLoadingData] = useState(true)
   const [selectedIds, setSelectedIds] = useState(() => getDemoDataset(initialDataset).records.map((r) => r.recordId))
   const [currentIndex, setCurrentIndex] = useState(0)
-  const [mode, setMode] = useState('design')
+  const [mode, setMode] = useState('preview')
   const [leftTab, setLeftTab] = useState('templates')
   const [selectedElementId, setSelectedElementId] = useState(null)
   const [signTarget, setSignTarget] = useState(null)
@@ -250,7 +270,10 @@ export default function App() {
         const recordId = sel?.recordId
         if (!recordId) return
         const idx = recordsRef.current.findIndex((r) => rid(r) === recordId)
-        if (idx >= 0) setCurrentIndex(idx)
+        if (idx >= 0) {
+          setCurrentIndex(idx)
+          if (selectedIdsRef.current.length <= 1) setSelectedIds([recordId])
+        }
       },
       onDataChange: reload,
     }).then((fn) => {
@@ -300,6 +323,25 @@ export default function App() {
   const records = data.records || []
   const safeIndex = records.length ? clamp(currentIndex, 0, records.length - 1) : 0
   const currentRecord = records[safeIndex] || {}
+
+  const selectRecordIndex = useCallback(
+    (idx) => {
+      if (!records.length) return
+      const next = clamp(idx, 0, records.length - 1)
+      setCurrentIndex(next)
+      if (mode === 'preview' && selectedIds.length <= 1) {
+        const id = rid(records[next])
+        if (id) setSelectedIds([id])
+      }
+    },
+    [records, mode, selectedIds.length],
+  )
+
+  const missingFields = useMemo(() => {
+    if (!activeTemplate || data.source !== 'feishu' || !data.fields?.length) return []
+    const fieldSet = new Set(data.fields.map((f) => f.name))
+    return collectTemplateFields(activeTemplate).filter((n) => !fieldSet.has(n))
+  }, [activeTemplate, data.source, data.fields])
 
   const selectedElement = activeTemplate?.elements?.find((el) => el.id === selectedElementId) || null
 
@@ -737,7 +779,7 @@ export default function App() {
           }}
           records={records}
           currentIndex={safeIndex}
-          setCurrentIndex={setCurrentIndex}
+          setCurrentIndex={selectRecordIndex}
           selectedCount={previewRecords.length}
           canUndo={history.past.length > 0}
           canRedo={history.future.length > 0}
@@ -890,6 +932,27 @@ export default function App() {
                 </div>
               </div>
               <div className="preview-scroll">
+                {missingFields.length > 0 && (
+                  <div className="mismatch-banner">
+                    <span>
+                      当前模板有 {missingFields.length} 个字段不在本数据表中：{missingFields.slice(0, 4).join('、')}
+                      {missingFields.length > 4 ? ' 等' : ''}。可点「编辑」重新插入字段，或换一个模板。
+                    </span>
+                    <button
+                      className="btn btn-sm"
+                      onClick={() => {
+                        setMode('design')
+                        setSelectedElementId(null)
+                        setSignTarget(null)
+                        setLeftOpen(false)
+                        setRightOpen(false)
+                      }}
+                    >
+                      <Icon name="edit" size={13} />
+                      去编辑
+                    </button>
+                  </div>
+                )}
                 {noRecords ? (
                   <div className="data-empty-state">
                     <Icon name="database" size={28} />

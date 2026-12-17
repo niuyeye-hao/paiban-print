@@ -77,7 +77,7 @@ export function parseArrayValue(v) {
 
 export function recordLabel(record, index = 0) {
   if (!record) return `记录 ${index + 1}`
-  const first = Object.entries(record).find(
+  const entries = Object.entries(record).filter(
     ([k, v]) =>
       k !== 'recordId' &&
       k !== 'id' &&
@@ -85,6 +85,8 @@ export function recordLabel(record, index = 0) {
       typeof v !== 'object' &&
       String(v).trim(),
   )
+  const preferred = entries.find(([, v]) => Number.isNaN(Number(String(v).trim())))
+  const first = preferred || entries[0]
   return first ? String(first[1]) : `记录 ${index + 1}`
 }
 

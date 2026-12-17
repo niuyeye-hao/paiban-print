@@ -59,7 +59,7 @@ export default function TopBar({
           title="点击修改模板名称"
         />
         <div className="tb-divider" />
-        {mode === 'design' ? (
+        {records.length > 0 && (
           <div className="record-switch">
             <button
               className="icon-btn"
@@ -92,11 +92,12 @@ export default function TopBar({
               <Icon name="right" size={15} />
             </button>
             <span className="switch-count">
-              {records.length ? currentIndex + 1 : 0}/{records.length}
+              {currentIndex + 1}/{records.length}
             </span>
           </div>
-        ) : (
-          <span className="preview-count">预览打印 · 已选 {selectedCount} 条记录</span>
+        )}
+        {mode === 'preview' && !isNarrow && records.length > 0 && (
+          <span className="preview-count">已选 {selectedCount} 条记录</span>
         )}
       </div>
 
@@ -110,24 +111,27 @@ export default function TopBar({
             <Icon name="sliders" size={17} />
           </button>
         )}
-        <div className="tb-history">
-          <button className="icon-btn" disabled={!canUndo} onClick={onUndo} title="撤销 Ctrl+Z">
-            <Icon name="undo" size={16} />
-          </button>
-          <button className="icon-btn" disabled={!canRedo} onClick={onRedo} title="重做 Ctrl+Shift+Z">
-            <Icon name="redo" size={16} />
-          </button>
-        </div>
-        <div className="mode-switch">
-          <button className={mode === 'design' ? 'active' : ''} onClick={() => setMode('design')}>
+        {mode === 'design' && (
+          <div className="tb-history">
+            <button className="icon-btn" disabled={!canUndo} onClick={onUndo} title="撤销 Ctrl+Z">
+              <Icon name="undo" size={16} />
+            </button>
+            <button className="icon-btn" disabled={!canRedo} onClick={onRedo} title="重做 Ctrl+Shift+Z">
+              <Icon name="redo" size={16} />
+            </button>
+          </div>
+        )}
+        {mode === 'preview' ? (
+          <button className="btn tb-edit" onClick={() => setMode('design')}>
             <Icon name="edit" size={14} />
-            编辑排版
+            编辑
           </button>
-          <button className={mode === 'preview' ? 'active' : ''} onClick={() => setMode('preview')}>
-            <Icon name="eye" size={14} />
-            预览打印
+        ) : (
+          <button className="btn tb-edit" onClick={() => setMode('preview')}>
+            <Icon name="left" size={14} />
+            退出
           </button>
-        </div>
+        )}
         <button className="btn btn-primary tb-print" onClick={onPrint}>
           <Icon name="print" size={15} />
           打印 / 导出 PDF

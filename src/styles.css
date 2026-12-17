@@ -1603,6 +1603,33 @@ button {
   background: #fff;
 }
 
+.mismatch-banner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  max-width: 860px;
+  padding: 9px 14px;
+  background: #fff7e8;
+  border: 1px solid #ffd591;
+  border-radius: 8px;
+  color: #8c5a00;
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+.mismatch-banner .btn {
+  margin-left: auto;
+  flex-shrink: 0;
+  border-color: #ffd591;
+  color: #8c5a00;
+}
+
+.mismatch-banner .btn:hover {
+  border-color: #faad14;
+  color: #ad6800;
+}
+
 /* ============ Sheet ============ */
 .sheet {
   position: relative;
@@ -2131,6 +2158,23 @@ button {
 
   .tb-print svg {
     display: none;
+  }
+
+  .tb-edit {
+    height: 28px;
+    padding: 0 9px;
+    font-size: 12px;
+  }
+
+  .tb-edit svg {
+    display: none;
+  }
+
+  .mismatch-banner {
+    width: 100%;
+    max-width: none;
+    padding: 8px 10px;
+    font-size: 11.5px;
   }
 
   .panel-slot.drawer {

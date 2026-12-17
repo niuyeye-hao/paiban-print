@@ -141,6 +141,7 @@ export default function App() {
   const [selectedElementId, setSelectedElementId] = useState(null)
   const [signTarget, setSignTarget] = useState(null)
   const [zoom, setZoom] = useState(0.9)
+  const [previewZoom, setPreviewZoom] = useState(0.9)
   const [toastMsg, setToastMsg] = useState('')
   const viewportWidth = useViewportWidth()
   const isNarrow = viewportWidth <= 860
@@ -745,12 +746,21 @@ export default function App() {
 
   const designCtx = { allRecords: records, recordCount: records.length, index: safeIndex }
   const noRecords = records.length === 0
-  const previewScale = useMemo(() => {
-    if (!activeTemplate) return 1
+
+  const fitPreviewZoom = useCallback(() => {
     const pagePxW = activeTemplate.page.width * PX_PER_MM
-    const avail = Math.max(180, viewportWidth - (isNarrow ? 28 : 96))
-    return Math.min(1, Math.max(0.25, avail / pagePxW))
+    const avail = Math.max(180, viewportWidth - (isNarrow ? 20 : 96))
+    setPreviewZoom(Math.round(Math.min(1, Math.max(0.25, avail / pagePxW)) * 100) / 100)
   }, [activeTemplate, viewportWidth, isNarrow])
+
+  useEffect(() => {
+    if (mode !== 'preview') return
+    const pagePxW = activeTemplate.page.width * PX_PER_MM
+    const avail = Math.max(180, viewportWidth - (isNarrow ? 20 : 96))
+    const fit = Math.round(Math.min(1, Math.max(0.25, avail / pagePxW)) * 100) / 100
+    setPreviewZoom(isNarrow ? Math.max(fit, 0.9) : fit)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mode, isNarrow, doc.activeId, activeTemplate.page.width])
 
   return (
     <>
@@ -976,7 +986,7 @@ export default function App() {
                         <span className="preview-label-index">{i + 1}</span>
                         {p.label}
                       </div>
-                      <div className="preview-paper" style={{ zoom: previewScale }}>
+                      <div className="preview-paper" style={{ zoom: previewZoom }}>
                         <Sheet
                           template={activeTemplate}
                           record={p.record}
@@ -992,6 +1002,27 @@ export default function App() {
                 {!noRecords && pages.length === 0 && (
                   <div className="empty-hint">请先在左侧勾选要打印的记录</div>
                 )}
+              </div>
+              <div className="zoom-bar preview-zoom-bar">
+                <button
+                  className="icon-btn"
+                  onClick={() => setPreviewZoom((z) => clamp(Math.round((z - 0.1) * 100) / 100, 0.3, 2))}
+                  title="缩小"
+                >
+                  <Icon name="zoomOut" size={15} />
+                </button>
+                <span className="zoom-val">{Math.round(previewZoom * 100)}%</span>
+                <button
+                  className="icon-btn"
+                  onClick={() => setPreviewZoom((z) => clamp(Math.round((z + 0.1) * 100) / 100, 0.3, 2))}
+                  title="放大"
+                >
+                  <Icon name="zoomIn" size={15} />
+                </button>
+                <span className="zoom-sep" />
+                <button className="icon-btn" onClick={fitPreviewZoom} title="适应宽度">
+                  <Icon name="fit" size={15} />
+                </button>
               </div>
             </main>
           )}

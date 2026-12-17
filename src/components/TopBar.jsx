@@ -1,0 +1,138 @@
+import React from 'react'
+import Icon from './Icon'
+import { recordLabel } from '../lib/utils'
+
+export default function TopBar({
+  template,
+  onRenameTemplate,
+  mode,
+  setMode,
+  records,
+  currentIndex,
+  setCurrentIndex,
+  selectedCount,
+  canUndo,
+  canRedo,
+  onUndo,
+  onRedo,
+  onPrint,
+  source,
+  isNarrow,
+  leftOpen,
+  rightOpen,
+  onToggleLeft,
+  onToggleRight,
+}) {
+  const current = records[currentIndex] || records[0]
+  return (
+    <header className="topbar">
+      <div className="tb-left">
+        {isNarrow && (
+          <button
+            className={`icon-btn tb-drawer-btn ${leftOpen ? 'active' : ''}`}
+            onClick={onToggleLeft}
+            title="模板 / 数据 / 组件"
+          >
+            <Icon name="menu" size={17} />
+          </button>
+        )}
+        <div className="brand-mark">
+          <Icon name="page" size={17} />
+        </div>
+        <div className="brand-text">
+          <span className="brand-name">排版打印</span>
+          <span className="brand-badge">多维表格插件复刻版</span>
+        </div>
+        <span
+          className={`source-pill ${source === 'feishu' ? 'live' : ''} ${source === 'error' ? 'error' : ''}`}
+        >
+          <span className="dot" />
+          {source === 'feishu' ? '已连接飞书表格' : source === 'error' ? '数据未连接' : '演示数据'}
+        </span>
+      </div>
+
+      <div className="tb-center">
+        <input
+          className="tb-title-input"
+          value={template?.name || ''}
+          onChange={(e) => onRenameTemplate(e.target.value)}
+          title="点击修改模板名称"
+        />
+        <div className="tb-divider" />
+        {mode === 'design' ? (
+          <div className="record-switch">
+            <button
+              className="icon-btn"
+              disabled={records.length <= 1}
+              onClick={() => setCurrentIndex((currentIndex - 1 + records.length) % records.length)}
+              title="上一条记录"
+            >
+              <Icon name="left" size={15} />
+            </button>
+            <select
+              className="record-select"
+              value={current?.recordId || current?.__recordId || ''}
+              onChange={(e) => {
+                const idx = records.findIndex((r) => (r.recordId || r.__recordId) === e.target.value)
+                if (idx >= 0) setCurrentIndex(idx)
+              }}
+            >
+              {records.map((r, i) => (
+                <option key={r.recordId || r.__recordId || i} value={r.recordId || r.__recordId || ''}>
+                  {i + 1}. {recordLabel(r, i)}
+                </option>
+              ))}
+            </select>
+            <button
+              className="icon-btn"
+              disabled={records.length <= 1}
+              onClick={() => setCurrentIndex((currentIndex + 1) % records.length)}
+              title="下一条记录"
+            >
+              <Icon name="right" size={15} />
+            </button>
+            <span className="switch-count">
+              {records.length ? currentIndex + 1 : 0}/{records.length}
+            </span>
+          </div>
+        ) : (
+          <span className="preview-count">预览打印 · 已选 {selectedCount} 条记录</span>
+        )}
+      </div>
+
+      <div className="tb-right">
+        {isNarrow && mode === 'design' && (
+          <button
+            className={`icon-btn tb-drawer-btn ${rightOpen ? 'active' : ''}`}
+            onClick={onToggleRight}
+            title="属性面板"
+          >
+            <Icon name="sliders" size={17} />
+          </button>
+        )}
+        <div className="tb-history">
+          <button className="icon-btn" disabled={!canUndo} onClick={onUndo} title="撤销 Ctrl+Z">
+            <Icon name="undo" size={16} />
+          </button>
+          <button className="icon-btn" disabled={!canRedo} onClick={onRedo} title="重做 Ctrl+Shift+Z">
+            <Icon name="redo" size={16} />
+          </button>
+        </div>
+        <div className="mode-switch">
+          <button className={mode === 'design' ? 'active' : ''} onClick={() => setMode('design')}>
+            <Icon name="edit" size={14} />
+            编辑排版
+          </button>
+          <button className={mode === 'preview' ? 'active' : ''} onClick={() => setMode('preview')}>
+            <Icon name="eye" size={14} />
+            预览打印
+          </button>
+        </div>
+        <button className="btn btn-primary tb-print" onClick={onPrint}>
+          <Icon name="print" size={15} />
+          打印 / 导出 PDF
+        </button>
+      </div>
+    </header>
+  )
+}

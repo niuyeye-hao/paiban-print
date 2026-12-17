@@ -1,4 +1,5 @@
 import { makeElement, TEXT_STYLE } from './templates'
+import { HANS_LASER_LOGO } from '../data/brand'
 
 const t = (x, y, w, h, text, style = {}) =>
   makeElement('text', { x, y, w, h, text, style: { ...TEXT_STYLE, ...style } })
@@ -34,15 +35,15 @@ export const MODULE_CATEGORIES = [
       {
         id: 'mod_company_header',
         name: '公司抬头',
-        desc: 'Logo + 公司名称 + 副标题 + 分隔线',
+        desc: '大族激光 Logo + 公司全称 + 副标题',
         icon: 'page',
         width: 178,
         height: 19,
         build: () => [
-          makeElement('image', { x: 0, y: 0, w: 16, h: 16, src: '', fit: 'contain' }),
-          t(20, 0, 140, 9, '公司名称', { fontSize: 15, bold: true, color: '#123B7A' }),
-          t(20, 9.5, 140, 5, '单据标题 · DOCUMENT', { fontSize: 8, color: '#6B7280', letterSpacing: 0.5 }),
-          line(0, 18, 178, 1),
+          makeElement('image', { x: 0, y: 1, w: 32, h: 11.9, src: HANS_LASER_LOGO, fit: 'contain' }),
+          t(36, 0, 142, 8, '大族激光科技产业集团股份有限公司', { fontSize: 12.5, bold: true, color: '#123B7A' }),
+          t(36, 8.2, 142, 5, "HAN'S LASER · 单据标题", { fontSize: 7.5, color: '#6B7280', letterSpacing: 0.4 }),
+          line(0, 17.5, 178, 1),
         ],
       },
       {

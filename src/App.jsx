@@ -6,6 +6,8 @@ import LeftPanel from './components/LeftPanel.jsx'
 import RightPanel from './components/RightPanel.jsx'
 import CanvasPage from './components/CanvasPage.jsx'
 import SignaturePad from './components/SignaturePad.jsx'
+import SignFlowModal from './components/SignFlowModal.jsx'
+import UserModal from './components/UserModal.jsx'
 import PrintRoot, { Sheet, getRenderPages } from './components/PrintSheet.jsx'
 import Icon from './components/Icon.jsx'
 import {
@@ -22,12 +24,42 @@ import { adaptTemplateToData } from './lib/adaptTemplate.js'
 import { adjustModuleSpacing, adjustLineHeight, scaleTemplateFonts, fitOnePage, perfectLayout } from './lib/autoLayout.js'
 import { getTemplateDataset } from './lib/exampleData.js'
 import { TEXT_STYLE, buildBlankTemplate, builtinTemplates, makeElement } from './lib/templates.js'
-import { clamp, downloadJson, round, uid } from './lib/utils.js'
+import { clamp, downloadJson, round, sigKeyOf, uid } from './lib/utils.js'
 import { loadFeishuTable, watchFeishuEvents } from './lib/feishu.js'
 
 const STORAGE_KEY = 'paiban.print.templates.v1'
 const STORAGE_VERSION = 5
+const PROFILE_KEY = 'paiban.profile.v1'
+const USAGE_KEY = 'paiban.usage.v1'
 const PX_PER_MM = 96 / 25.4
+
+function loadProfile() {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(PROFILE_KEY) || 'null')
+    if (parsed && typeof parsed === 'object') {
+      return { name: parsed.name || '企业用户', avatar: parsed.avatar || '' }
+    }
+  } catch (e) {
+    // ignore
+  }
+  return { name: '企业用户', avatar: '' }
+}
+
+function loadUsage() {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(USAGE_KEY) || 'null')
+    if (parsed && typeof parsed === 'object') {
+      return {
+        prints: Number(parsed.prints) || 0,
+        signatures: Number(parsed.signatures) || 0,
+        batchSigns: Number(parsed.batchSigns) || 0,
+      }
+    }
+  } catch (e) {
+    // ignore
+  }
+  return { prints: 0, signatures: 0, batchSigns: 0 }
+}
 
 function rid(rec) {
   return rec?.recordId || rec?.__recordId
@@ -124,14 +156,28 @@ function loadInitialDoc() {
           ? migrated.activeId
           : migrated.templates[0].id
         const logoKey = getBrandLogo(migrated.logoKey) ? migrated.logoKey : DEFAULT_LOGO_KEY
-        return { templates: migrated.templates, activeId, logoKey, sealImage: parsed.sealImage || '' }
+        return {
+          templates: migrated.templates,
+          activeId,
+          logoKey,
+          sealImage: parsed.sealImage || '',
+          signers: Array.isArray(parsed.signers) ? parsed.signers : [],
+          signFlowWebhook: parsed.signFlowWebhook || '',
+        }
       }
     }
   } catch (e) {
     // ignore broken cache
   }
   const templates = builtinTemplates()
-  return { templates, activeId: templates[0].id, logoKey: DEFAULT_LOGO_KEY, sealImage: '' }
+  return {
+    templates,
+    activeId: templates[0].id,
+    logoKey: DEFAULT_LOGO_KEY,
+    sealImage: '',
+    signers: [],
+    signFlowWebhook: '',
+  }
 }
 
 function useDocHistory(initial) {
@@ -211,6 +257,11 @@ export default function App() {
   const [placingModule, setPlacingModule] = useState(null)
   const [printScope, setPrintScope] = useState('current')
   const [signTarget, setSignTarget] = useState(null)
+  const [signFlowOpen, setSignFlowOpen] = useState(false)
+  const [signerSignTarget, setSignerSignTarget] = useState(null)
+  const [userModalOpen, setUserModalOpen] = useState(false)
+  const [profile, setProfile] = useState(loadProfile)
+  const [usage, setUsage] = useState(loadUsage)
   const [zoom, setZoom] = useState(0.9)
   const [previewZoom, setPreviewZoom] = useState(0.9)
   const [toastMsg, setToastMsg] = useState('')
@@ -256,12 +307,14 @@ export default function App() {
           activeId: doc.activeId,
           logoKey: doc.logoKey || DEFAULT_LOGO_KEY,
           sealImage: doc.sealImage || '',
+          signers: doc.signers || [],
+          signFlowWebhook: doc.signFlowWebhook || '',
         }),
       )
     } catch (e) {
       // 存储空间不足时忽略
     }
-  }, [templates, doc.activeId, doc.logoKey, doc.sealImage])
+  }, [templates, doc.activeId, doc.logoKey, doc.sealImage, doc.signers, doc.signFlowWebhook])
 
   const applyFeishuResult = useCallback((res, opts = {}) => {
     const { keepSelection = false, selectedRecordId = null } = opts
@@ -785,6 +838,31 @@ export default function App() {
     setSignTarget({ elId: el.id, sigKey: key, label: el.label || '签名区' })
   }, [])
 
+  const changeProfile = useCallback((patch) => {
+    setProfile((p) => {
+      const next = { ...p, ...patch }
+      try {
+        localStorage.setItem(PROFILE_KEY, JSON.stringify(next))
+      } catch (e) {
+        // ignore
+      }
+      return next
+    })
+  }, [])
+
+  const bumpUsage = useCallback((field, amount = 1) => {
+    if (!amount) return
+    setUsage((u) => {
+      const next = { ...u, [field]: (u[field] || 0) + amount }
+      try {
+        localStorage.setItem(USAGE_KEY, JSON.stringify(next))
+      } catch (e) {
+        // ignore
+      }
+      return next
+    })
+  }, [])
+
   const saveSignature = useCallback(
     (elId, key, dataUrl) => {
       updateActive((t) => ({
@@ -795,9 +873,10 @@ export default function App() {
         },
       }))
       setSignTarget(null)
+      bumpUsage('signatures', 1)
       toast('签名已保存，将随打印 / PDF 导出')
     },
-    [updateActive, toast],
+    [updateActive, toast, bumpUsage],
   )
 
   const removeSignature = useCallback(
@@ -829,6 +908,155 @@ export default function App() {
       toast('已清除该签名区的所有签名')
     },
     [updateActive, toast],
+  )
+
+  const addSigner = useCallback(
+    (info) => {
+      const signer = {
+        id: uid('signer'),
+        name: info.name,
+        role: info.role || '',
+        feishuId: info.feishuId || '',
+        signature: '',
+        updatedAt: Date.now(),
+      }
+      history.update((d) => ({ ...d, signers: [...(d.signers || []), signer] }))
+      toast(`已添加签名人「${info.name}」，请为其设置签名`)
+    },
+    [history, toast],
+  )
+
+  const updateSigner = useCallback(
+    (id, patch) => {
+      history.update(
+        (d) => ({
+          ...d,
+          signers: (d.signers || []).map((s) =>
+            s.id === id ? { ...s, ...patch, updatedAt: Date.now() } : s,
+          ),
+        }),
+        { history: false },
+      )
+    },
+    [history],
+  )
+
+  const removeSigner = useCallback(
+    (id) => {
+      history.update((d) => ({ ...d, signers: (d.signers || []).filter((s) => s.id !== id) }))
+      toast('已删除签名人')
+    },
+    [history, toast],
+  )
+
+  const openSignerSignature = useCallback((signer) => {
+    setSignerSignTarget(signer)
+  }, [])
+
+  const saveSignerSignature = useCallback(
+    (dataUrl) => {
+      if (!signerSignTarget) return
+      history.update((d) => ({
+        ...d,
+        signers: (d.signers || []).map((s) =>
+          s.id === signerSignTarget.id ? { ...s, signature: dataUrl, updatedAt: Date.now() } : s,
+        ),
+      }))
+      toast(`已保存「${signerSignTarget.name}」的签名`)
+      setSignerSignTarget(null)
+    },
+    [history, signerSignTarget, toast],
+  )
+
+  const removeSignerSignature = useCallback(() => {
+    if (!signerSignTarget) return
+    history.update((d) => ({
+      ...d,
+      signers: (d.signers || []).map((s) =>
+        s.id === signerSignTarget.id ? { ...s, signature: '', updatedAt: Date.now() } : s,
+      ),
+    }))
+    toast(`已清除「${signerSignTarget.name}」的签名`)
+    setSignerSignTarget(null)
+  }, [history, signerSignTarget, toast])
+
+  const applyBatchSignatures = useCallback(
+    (pairs, scope) => {
+      if (!pairs?.length) return { records: 0, signatures: 0 }
+      const signers = doc.signers || []
+      const valid = pairs
+        .map(({ elId, signerId }) => ({ elId, signer: signers.find((s) => s.id === signerId) }))
+        .filter((p) => p.signer && p.signer.signature)
+      if (!valid.length) return { records: 0, signatures: 0 }
+      let targetRecords = [currentRecord]
+      if (activeTemplate?.singlePage) {
+        targetRecords = [currentRecord || records[0] || {}]
+      } else if (scope === 'all') {
+        targetRecords = records
+      } else if (scope === 'selected') {
+        const chosen = records.filter((r) => selectedIds.includes(rid(r)))
+        targetRecords = chosen.length ? chosen : [currentRecord]
+      }
+      const keys = activeTemplate?.singlePage
+        ? ['__summary']
+        : [...new Set(targetRecords.map((r) => sigKeyOf(r)))]
+      const now = Date.now()
+      updateActive((t) => {
+        const signatures = { ...(t.signatures || {}) }
+        valid.forEach(({ elId, signer }) => {
+          const group = { ...(signatures[elId] || {}) }
+          keys.forEach((key) => {
+            group[key] = {
+              dataUrl: signer.signature,
+              signedAt: now,
+              signerId: signer.id,
+              signerName: signer.name,
+            }
+          })
+          signatures[elId] = group
+        })
+        return { ...t, signatures }
+      })
+      bumpUsage('signatures', keys.length * valid.length)
+      bumpUsage('batchSigns', 1)
+      return { records: keys.length, signatures: keys.length * valid.length }
+    },
+    [doc.signers, activeTemplate, currentRecord, records, selectedIds, updateActive, bumpUsage],
+  )
+
+  const changeSignFlowWebhook = useCallback(
+    (url) => {
+      history.update((d) => ({ ...d, signFlowWebhook: url }), { history: false })
+    },
+    [history],
+  )
+
+  const addSignatureSlots = useCallback(
+    (labels) => {
+      if (!labels?.length) return
+      const page = activeTemplate.page
+      const count = Math.min(labels.length, 4)
+      const gap = 6
+      const usable = page.width - 32
+      const w = Math.max(30, (usable - gap * (count - 1)) / count)
+      const h = 16
+      const y = Math.max(12, page.height - 34)
+      const now = Date.now()
+      const els = labels.slice(0, 4).map((label, i) => {
+        const el = makeElement('signature', {
+          x: round(16 + i * (w + gap), 0.5),
+          y: round(y, 0.5),
+          w: round(w, 0.5),
+          h,
+          label,
+        })
+        el.id = uid('sig')
+        return el
+      })
+      updateActive((t) => ({ ...t, elements: [...t.elements, ...els] }))
+      toast(`已添加 ${els.length} 个签名区，可拖动调整位置`)
+    },
+    [activeTemplate, updateActive, toast],
   )
 
   const newTemplate = useCallback(() => {
@@ -1210,6 +1438,7 @@ export default function App() {
   )
 
   const handlePrint = useCallback(() => {
+    bumpUsage('prints', 1)
     const prevTitle = document.title
     const fileName = (activeTemplate?.name || '大族智排').replace(/[\\/:*?"<>|]/g, '_')
     document.title = fileName
@@ -1225,7 +1454,7 @@ export default function App() {
     } else {
       setTimeout(fire, 50)
     }
-  }, [mode, activeTemplate])
+  }, [mode, activeTemplate, bumpUsage])
 
   const handleDownload = useCallback(() => {
     toast('在打印对话框中选择「另存为 PDF」即可下载')
@@ -1354,7 +1583,10 @@ export default function App() {
             onChangeLogo={changeBrandLogo}
             onOpenTemplates={() => setTemplateModalOpen(true)}
             onSaveTemplate={saveTemplate}
+            onOpenSignFlow={() => setSignFlowOpen(true)}
             onAdaptTemplate={adaptActiveTemplate}
+            profile={profile}
+            onOpenUser={() => setUserModalOpen(true)}
             onPerfectLayout={handlePerfectLayout}
             onOnePage={handleOnePage}
             onSpacingChange={handleSpacingChange}
@@ -1515,6 +1747,7 @@ export default function App() {
                   onLineHeightChange={handleLineHeightChange}
                   sealImage={doc.sealImage || ''}
                   onImportSeal={() => pickSeal()}
+                  onOpenSignFlow={() => setSignFlowOpen(true)}
                 />
               </div>
             </>
@@ -1541,7 +1774,10 @@ export default function App() {
                 setRightOpen(false)
               }}
               onOpenTemplates={() => setTemplateModalOpen(true)}
+              onOpenSignFlow={() => setSignFlowOpen(true)}
               onAdaptTemplate={adaptActiveTemplate}
+              profile={profile}
+              onOpenUser={() => setUserModalOpen(true)}
               onEdit={() => {
                 setMode('design')
                 setSelectedElementId(null)
@@ -1580,7 +1816,15 @@ export default function App() {
                   </span>
                 </div>
                 <div className="preview-toolbar-right">
-                  <span className="preview-tip">提示：点击单据上的虚线签名区手写签名；打印对话框中选择「另存为 PDF」即可导出</span>
+                  <span className="preview-tip">提示：点击虚线签名区可手写或上传签名照片；点「签名协作」可批量签单与发送飞书通知</span>
+                  <button
+                    className="btn btn-ghost tb-signflow-btn"
+                    onClick={() => setSignFlowOpen(true)}
+                    title="管理签名人、批量签单、发送飞书签单通知"
+                  >
+                    <Icon name="signature" size={14} />
+                    签名协作
+                  </button>
                   <button
                     className="btn btn-ghost tb-adapt-btn"
                     onClick={adaptActiveTemplate}
@@ -1729,11 +1973,57 @@ export default function App() {
       {signTarget && (
         <SignaturePad
           key={`${signTarget.elId}:${signTarget.sigKey}`}
-          title={`${signTarget.label} · 手写签名`}
+          title={`${signTarget.label} · 签名`}
           existing={activeTemplate.signatures?.[signTarget.elId]?.[signTarget.sigKey]?.dataUrl}
           onCancel={() => setSignTarget(null)}
           onConfirm={(dataUrl) => saveSignature(signTarget.elId, signTarget.sigKey, dataUrl)}
           onRemove={() => removeSignature(signTarget.elId, signTarget.sigKey)}
+        />
+      )}
+
+      {signFlowOpen && (
+        <SignFlowModal
+          template={activeTemplate}
+          records={records}
+          currentRecord={currentRecord}
+          selectedIds={selectedIds}
+          signers={doc.signers || []}
+          onAddSigner={addSigner}
+          onUpdateSigner={updateSigner}
+          onRemoveSigner={removeSigner}
+          onEditSignerSignature={openSignerSignature}
+          onBatchSign={applyBatchSignatures}
+          onAddSignatureSlots={addSignatureSlots}
+          webhook={doc.signFlowWebhook || ''}
+          onChangeWebhook={changeSignFlowWebhook}
+          onClose={() => setSignFlowOpen(false)}
+          onToast={toast}
+        />
+      )}
+
+      {signerSignTarget && (
+        <SignaturePad
+          key={`signer:${signerSignTarget.id}:${signerSignTarget.updatedAt || 0}`}
+          title={`签名人 · ${signerSignTarget.name}`}
+          existing={signerSignTarget.signature}
+          onCancel={() => setSignerSignTarget(null)}
+          onConfirm={saveSignerSignature}
+          onRemove={removeSignerSignature}
+        />
+      )}
+
+      {userModalOpen && (
+        <UserModal
+          profile={profile}
+          onChangeProfile={changeProfile}
+          usage={usage}
+          counts={{
+            templates: templates.length,
+            signers: (doc.signers || []).length,
+            records: records.length,
+          }}
+          onClose={() => setUserModalOpen(false)}
+          onToast={toast}
         />
       )}
 

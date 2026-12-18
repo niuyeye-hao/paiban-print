@@ -88,6 +88,7 @@ export default function RightPanel({
   onLineHeightChange,
   sealImage,
   onImportSeal,
+  onOpenSignFlow,
 }) {
   const fileRef = useRef(null)
 
@@ -560,8 +561,14 @@ export default function RightPanel({
               />
             </Row>
             <div className="hint-line">
-              切换到「预览打印」后，点击单据上的虚线签名区即可手写签名；每条记录单独保存，并随打印 / PDF 导出。
+              切换到「预览打印」后，点击单据上的虚线签名区即可手写签名，或上传写在纸上的签名照片（自动裁剪、增强对比度并转为纯白背景）；每条记录单独保存，并随打印 / PDF 导出。
             </div>
+            {onOpenSignFlow && (
+              <button className="btn btn-ghost btn-block" onClick={onOpenSignFlow}>
+                <Icon name="signature" size={14} />
+                打开签名协作（签名人 / 批量签单 / 飞书通知）
+              </button>
+            )}
             <Row label="已签记录">
               <span className="sig-count">
                 {Object.keys(template.signatures?.[el.id] || {}).length} 条

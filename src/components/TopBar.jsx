@@ -27,7 +27,10 @@ export default function TopBar({
   onChangeLogo,
   onOpenTemplates,
   onSaveTemplate,
+  onOpenSignFlow,
   onAdaptTemplate,
+  profile,
+  onOpenUser,
   onPerfectLayout,
   onOnePage,
   onSpacingChange,
@@ -116,6 +119,14 @@ export default function TopBar({
         >
           <Icon name="sparkle" size={14} />
           适配当前表
+        </button>
+        <button
+          className="btn btn-ghost tb-template-btn tb-signflow-btn"
+          onClick={onOpenSignFlow}
+          title="管理签名人、批量签单、发送飞书签单通知"
+        >
+          <Icon name="signature" size={14} />
+          签名协作
         </button>
         <div className="tb-auto-wrap" ref={autoRef}>
           <button
@@ -207,6 +218,23 @@ export default function TopBar({
       </div>
 
       <div className="tb-right">
+        {onOpenUser && (
+          <button
+            type="button"
+            className="tb-user"
+            onClick={onOpenUser}
+            title="个人中心 · 使用统计"
+          >
+            {profile?.avatar ? (
+              <img className="tb-user-avatar" src={profile.avatar} alt={profile?.name || '用户'} />
+            ) : (
+              <span className="tb-user-avatar tb-user-avatar-fallback">
+                {(profile?.name || '企业用户').trim().slice(0, 1)}
+              </span>
+            )}
+            <span className="tb-user-name">{profile?.name || '企业用户'}</span>
+          </button>
+        )}
         {isNarrow && mode === 'design' && (
           <button
             className={`icon-btn tb-drawer-btn ${rightOpen ? 'active' : ''}`}

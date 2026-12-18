@@ -33,7 +33,10 @@ export default function SidebarView({
   missingFields,
   onOpenDrawer,
   onOpenTemplates,
+  onOpenSignFlow,
   onAdaptTemplate,
+  profile,
+  onOpenUser,
   onEdit,
   onPrint,
   onDownload,
@@ -96,6 +99,23 @@ export default function SidebarView({
         <LogoPicker value={logoKey} onChange={onChangeLogo} variant="sidebar" />
         <span className="sb-head-spacer" />
         {loadingData && <span className="sb-loading">正在连接数据…</span>}
+        {onOpenUser && (
+          <button
+            type="button"
+            className="tb-user sb-user"
+            onClick={onOpenUser}
+            title="个人中心 · 使用统计"
+          >
+            {profile?.avatar ? (
+              <img className="tb-user-avatar" src={profile.avatar} alt={profile?.name || '用户'} />
+            ) : (
+              <span className="tb-user-avatar tb-user-avatar-fallback">
+                {(profile?.name || '企业用户').trim().slice(0, 1)}
+              </span>
+            )}
+            <span className="tb-user-name">{profile?.name || '企业用户'}</span>
+          </button>
+        )}
         <button
           className="icon-btn sb-menu-btn"
           onClick={onOpenDrawer}
@@ -197,6 +217,16 @@ export default function SidebarView({
               >
                 <Icon name="sparkle" size={12} />
                 适配
+              </button>
+            )}
+            {onOpenSignFlow && (
+              <button
+                className="sb-mini-btn sb-signflow-btn"
+                onClick={onOpenSignFlow}
+                title="管理签名人、批量签单、发送飞书签单通知"
+              >
+                <Icon name="signature" size={12} />
+                签名协作
               </button>
             )}
           </div>

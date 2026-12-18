@@ -183,6 +183,18 @@ const PATHS = {
       <circle cx="18" cy="18" r="2" />
     </>
   ),
+  send: (
+    <>
+      <path d="M22 2L11 13" />
+      <path d="M22 2l-7 20-4-9-9-4 20-7z" />
+    </>
+  ),
+  user: (
+    <>
+      <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
+      <circle cx="12" cy="7" r="4" />
+    </>
+  ),
 }
 
 export default function Icon({ name, size = 16, strokeWidth = 1.7, className = '', style }) {

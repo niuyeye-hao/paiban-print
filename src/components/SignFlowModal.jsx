@@ -227,14 +227,18 @@ export default function SignFlowModal({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ msg_type: 'text', content: { text: fullText } }),
       })
-      if (!res.ok) throw new Error(`HTTP ${res.status}`)
+      const data = await res.json().catch(() => null)
+      if (!res.ok || (data && typeof data.code === 'number' && data.code !== 0)) {
+        throw new Error(data?.msg || `HTTP ${res.status}`)
+      }
       onToast?.('已发送飞书签单通知消息')
     } catch (err) {
       const ok = await copyText(fullText)
+      const reason = err?.message || '请检查 Webhook'
       onToast?.(
         ok
-          ? '飞书消息发送失败，已复制消息，请检查 Webhook 或粘贴到飞书发送'
-          : '飞书消息发送失败，请检查 Webhook 配置',
+          ? `飞书消息发送失败（${reason}），已复制消息，请检查 Webhook 或粘贴到飞书发送`
+          : `飞书消息发送失败（${reason}），请检查 Webhook 配置`,
       )
     } finally {
       setSending(false)

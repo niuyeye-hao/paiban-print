@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import TopBar from './components/TopBar.jsx'
 import SidebarView from './components/SidebarView.jsx'
+import TemplateModal from './components/TemplateModal.jsx'
 import LeftPanel from './components/LeftPanel.jsx'
 import RightPanel from './components/RightPanel.jsx'
 import CanvasPage from './components/CanvasPage.jsx'
@@ -191,7 +192,8 @@ export default function App() {
   const [selectedIds, setSelectedIds] = useState(() => getDemoDataset(initialDataset).records.map((r) => r.recordId))
   const [currentIndex, setCurrentIndex] = useState(0)
   const [mode, setMode] = useState('preview')
-  const [leftTab, setLeftTab] = useState('templates')
+  const [leftTab, setLeftTab] = useState('data')
+  const [templateModalOpen, setTemplateModalOpen] = useState(false)
   const [selectedElementId, setSelectedElementId] = useState(null)
   const [placingModule, setPlacingModule] = useState(null)
   const [printScope, setPrintScope] = useState('current')
@@ -1133,6 +1135,7 @@ export default function App() {
             source={data.source === 'feishu' && data.error ? 'error' : data.source}
             logoKey={doc.logoKey || DEFAULT_LOGO_KEY}
             onChangeLogo={changeBrandLogo}
+            onOpenTemplates={() => setTemplateModalOpen(true)}
           />
         )}
 
@@ -1157,16 +1160,6 @@ export default function App() {
             <LeftPanel
             tab={leftTab}
             setTab={setLeftTab}
-            templates={templates}
-            activeId={activeTemplate.id}
-            activeTemplate={activeTemplate}
-            onSwitchTemplate={selectTemplate}
-            onNewTemplate={newTemplate}
-            onDuplicateTemplate={duplicateTemplate}
-            onDeleteTemplate={deleteTemplate}
-            onImportTemplate={importTemplate}
-            onExportTemplate={exportTemplate}
-            onUseScenarioTemplate={useScenarioTemplate}
             data={data}
             selectedIds={selectedIds}
             onToggleRecord={toggleRecord}
@@ -1313,11 +1306,7 @@ export default function App() {
                 setLeftOpen(true)
                 setRightOpen(false)
               }}
-              onOpenTemplates={() => {
-                setLeftTab('templates')
-                setLeftOpen(true)
-                setRightOpen(false)
-              }}
+              onOpenTemplates={() => setTemplateModalOpen(true)}
               onEdit={() => {
                 setMode('design')
                 setSelectedElementId(null)
@@ -1457,6 +1446,24 @@ export default function App() {
       </div>
 
       <PrintRoot template={activeTemplate} pages={pages} />
+
+      {templateModalOpen && (
+        <TemplateModal
+          onClose={() => setTemplateModalOpen(false)}
+          templates={templates}
+          activeId={activeTemplate.id}
+          data={data}
+          currentRecord={currentRecord}
+          records={records}
+          onSwitchTemplate={selectTemplate}
+          onNewTemplate={newTemplate}
+          onUseScenarioTemplate={useScenarioTemplate}
+          onGenerateFromFields={generateFromFields}
+          onGenerateViewTemplate={generateViewTemplate}
+          onToast={toast}
+          logoKey={doc.logoKey || DEFAULT_LOGO_KEY}
+        />
+      )}
 
       {signTarget && (
         <SignaturePad

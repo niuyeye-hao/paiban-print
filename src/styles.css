@@ -3657,3 +3657,13 @@ button {
   line-height: 1.4;
   white-space: nowrap;
 }
+
+/* ===== 顶栏模板入口 ===== */
+.tb-template-btn {
+  height: 28px;
+  padding: 0 9px;
+  font-size: 12px;
+  gap: 4px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}

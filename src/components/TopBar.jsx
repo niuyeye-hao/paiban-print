@@ -25,6 +25,7 @@ export default function TopBar({
   onToggleRight,
   logoKey,
   onChangeLogo,
+  onOpenTemplates,
 }) {
   const current = records[currentIndex] || records[0]
   return (
@@ -62,6 +63,14 @@ export default function TopBar({
           onChange={(e) => onRenameTemplate(e.target.value)}
           title="点击修改模板名称"
         />
+        <button
+          className="btn btn-ghost tb-template-btn"
+          onClick={onOpenTemplates}
+          title="切换模板 / 创建模板 / 分享模板"
+        >
+          <Icon name="template" size={14} />
+          模板
+        </button>
         <div className="tb-divider" />
         {records.length > 0 && (
           <div className="record-switch">

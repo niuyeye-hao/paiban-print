@@ -2,13 +2,14 @@ import React, { useMemo, useState } from 'react'
 import Icon from './Icon'
 import { Sheet } from './PrintSheet'
 import { SCENARIO_CATEGORIES } from '../lib/scenarioTemplates'
-import { getDemoDataset } from '../data/demo'
+import { getTemplateDataset } from '../lib/exampleData'
 import { applyBrandLogoToTemplate } from '../data/brand'
 
 const PX_PER_MM = 96 / 25.4
 
 const TABS = [
   { key: 'create', label: '创建模板' },
+  { key: 'draft', label: '草稿' },
   { key: 'mine', label: '我的模板' },
   { key: 'enterprise', label: '企业模板' },
   { key: 'share', label: '分享模板' },
@@ -24,33 +25,6 @@ const CREATE_CARDS = [
   { key: 'view', title: '新建视图模板', desc: '将视图中的多条记录合成一份', icon: 'module', tone: 'purple' },
   { key: 'ai', title: 'AI 智能生成模板', desc: '描述需求，一键生成排版', icon: 'sparkle', tone: 'teal' },
 ]
-
-function templateFieldNames(tpl) {
-  const names = new Set()
-  const addText = (s) => {
-    if (typeof s !== 'string') return
-    const re = /\{\{\s*([^{}]+?)\s*\}\}/g
-    let m
-    while ((m = re.exec(s))) {
-      const n = m[1].trim()
-      if (n && !n.startsWith('__')) names.add(n)
-    }
-  }
-  ;(tpl?.elements || []).forEach((el) => {
-    addText(el.text)
-    addText(el.data)
-    if (typeof el.field === 'string' && el.field) names.add(el.field)
-    if (el.table) {
-      if (typeof el.table.field === 'string' && el.table.field) names.add(el.table.field)
-      if (el.table.mode !== 'array') {
-        ;(el.table.columns || []).forEach((c) => {
-          if (c.field) names.add(c.field)
-        })
-      }
-    }
-  })
-  return [...names]
-}
 
 function TemplateThumb({ template, record, records }) {
   const pw = template.page.width * PX_PER_MM
@@ -75,8 +49,8 @@ function TemplateThumb({ template, record, records }) {
   )
 }
 
-function TemplateCard({ item, matched, total, badge, onUse }) {
-  const { template, record, records, category } = item
+function TemplateCard({ item, badge, onUse, onSave }) {
+  const { template, record, records, category, isDraft } = item
   return (
     <div className="tm-card" onClick={onUse}>
       <div className="tm-thumb">
@@ -86,21 +60,32 @@ function TemplateCard({ item, matched, total, badge, onUse }) {
       <div className="tm-card-name" title={template.name}>
         {template.name}
       </div>
-      <div className="tm-card-sub">
-        {total ? `匹配 ${matched}/${total} 个字段` : '无需绑定字段'}
-      </div>
       <div className="tm-card-foot">
         <span className="tm-card-cat">{category || '通用'}</span>
-        <button
-          type="button"
-          className="tm-use-btn"
-          onClick={(e) => {
-            e.stopPropagation()
-            onUse()
-          }}
-        >
-          使用
-        </button>
+        <div className="tm-card-actions">
+          {isDraft && onSave && (
+            <button
+              type="button"
+              className="tm-save-btn"
+              onClick={(e) => {
+                e.stopPropagation()
+                onSave()
+              }}
+            >
+              保存
+            </button>
+          )}
+          <button
+            type="button"
+            className="tm-use-btn"
+            onClick={(e) => {
+              e.stopPropagation()
+              onUse()
+            }}
+          >
+            使用
+          </button>
+        </div>
       </div>
     </div>
   )
@@ -114,6 +99,7 @@ export default function TemplateModal({
   currentRecord,
   records,
   onSwitchTemplate,
+  onSaveTemplate,
   onNewTemplate,
   onUseScenarioTemplate,
   onGenerateFromFields,
@@ -125,29 +111,21 @@ export default function TemplateModal({
   const [query, setQuery] = useState('')
   const [cat, setCat] = useState('全部')
 
-  const fieldSet = useMemo(() => new Set((data.fields || []).map((f) => f.name)), [data.fields])
-
-  const matchOf = (tpl) => {
-    const names = templateFieldNames(tpl)
-    if (!names.length) return { matched: 0, total: 0 }
-    const matched = fieldSet.size ? names.filter((n) => fieldSet.has(n)).length : names.length
-    return { matched, total: names.length }
-  }
-
   const scenarioItems = useMemo(
     () =>
       SCENARIO_CATEGORIES.flatMap((c) =>
         c.templates
           .filter((sc) => !sc.builtin)
           .map((sc) => {
-            const ds = getDemoDataset(sc.dataset || 'inventory')
+            const template = applyBrandLogoToTemplate(sc, logoKey)
+            const ds = getTemplateDataset(template)
             return {
               key: sc.id,
-              template: applyBrandLogoToTemplate(sc, logoKey),
+              template,
               source: 'scenario',
               category: c.label,
               record: ds.records[0] || {},
-              records: ds.records || [],
+              records: ds.records,
             }
           }),
       ),
@@ -156,17 +134,23 @@ export default function TemplateModal({
 
   const myItems = useMemo(
     () =>
-      (templates || []).map((t) => ({
-        key: t.id,
-        template: t,
-        source: 'mine',
-        category: t.builtin ? '通用' : '我的',
-        record: currentRecord || records?.[0] || {},
-        records: records || [],
-      })),
-    [templates, currentRecord, records],
+      (templates || []).map((t) => {
+        const ds = getTemplateDataset(t)
+        return {
+          key: t.id,
+          template: t,
+          source: 'mine',
+          category: t.builtin ? '通用' : t.draft ? '草稿' : '我的',
+          isDraft: !!t.draft,
+          record: ds.records[0] || {},
+          records: ds.records,
+        }
+      }),
+    [templates],
   )
 
+  const draftItems = useMemo(() => myItems.filter((x) => x.isDraft), [myItems])
+  const savedMineItems = useMemo(() => myItems.filter((x) => !x.isDraft), [myItems])
   const enterpriseItems = useMemo(() => myItems.filter((x) => x.template.builtin), [myItems])
 
   const kw = query.trim().toLowerCase()
@@ -216,16 +200,14 @@ export default function TemplateModal({
     return (
       <div className="tm-grid">
         {items.map((item, i) => {
-          const { matched, total } = matchOf(item.template)
           const badge = opts.badge ? opts.badge(item, i) : ''
           return (
             <TemplateCard
               key={item.key}
               item={item}
-              matched={matched}
-              total={total}
               badge={badge}
               onUse={() => handleUse(item)}
+              onSave={() => onSaveTemplate?.(item.template.id)}
             />
           )
         })}
@@ -283,6 +265,23 @@ export default function TemplateModal({
             </div>
           )}
 
+          {tab === 'draft' && (
+            <>
+              <div className="tm-search">
+                <Icon name="search" size={14} />
+                <input
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  placeholder="搜索草稿"
+                />
+              </div>
+              {renderCards(
+                draftItems.filter(matchQuery).map((item) => ({ ...item, active: item.template.id === activeId })),
+                { badge: () => '草稿' },
+              )}
+            </>
+          )}
+
           {tab === 'mine' && (
             <>
               <div className="tm-search">
@@ -294,7 +293,7 @@ export default function TemplateModal({
                 />
               </div>
               {renderCards(
-                myItems.filter(matchQuery).map((item) => ({ ...item, active: item.template.id === activeId })),
+                savedMineItems.filter(matchQuery).map((item) => ({ ...item, active: item.template.id === activeId })),
               )}
             </>
           )}

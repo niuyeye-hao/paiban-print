@@ -201,7 +201,6 @@ function buildStocktake() {
       },
     ),
     text(16, 180, 265, 6, '盘点人：{{盘点人}}          监盘人：                仓库主管：                日期：{{__today}}', { fontSize: 9 }),
-    text(16, 190, 265, 5, '本盘点表由「排版打印」生成 · 数据来自多维台账实时记录', { fontSize: 7.5, color: '#9CA3AF', align: 'center' }),
   ]
   return {
     id: 'sc-stocktake',
@@ -266,7 +265,6 @@ function buildExpense() {
     cell(75.3, 250, 57.3, 20, '财务审核：', { valign: 'top' }),
     cell(134.6, 250, 59.4, 20, '总经理审批：', { valign: 'top' }),
     text(16, 276, 178, 5, '报销人签字：{{报销人}}          日期：{{报销日期}}', { fontSize: 9 }),
-    text(16, 285, 178, 5, '本单据由「排版打印」生成 · 第 {{__index}} / {{__count}} 页', { fontSize: 7.5, color: '#9CA3AF', align: 'right' }),
   ]
   return {
     id: 'sc-expense',
@@ -368,7 +366,6 @@ function buildExpenseSummary() {
       },
     ),
     text(16, 178, 265, 6, '制表人：{{制单人}}          财务审核：                日期：{{__today}}', { fontSize: 9 }),
-    text(16, 188, 265, 5, '本汇总表由「排版打印」生成 · 数据来自多维台账实时记录', { fontSize: 7.5, color: '#9CA3AF', align: 'center' }),
   ]
   return {
     id: 'sc-expense-summary',
@@ -442,7 +439,6 @@ function buildApplicationForm() {
     text(16, 247, 120, 6, '应聘人签名：                日期：{{__today}}', { fontSize: 9 }),
     line(16, 258, 56, 1, '#6B7280', 0.2),
     makeElement('qrcode', { x: 170, y: 258, w: 22, h: 22, data: '{{工号}}' }),
-    text(16, 276, 140, 5, '本登记表由「排版打印」生成 · 人力资源部留存', { fontSize: 7.5, color: '#9CA3AF' }),
   ]
   return {
     id: 'sc-application',
@@ -584,7 +580,6 @@ function buildPayslip() {
     makeElement('barcode', { x: 12, y: 100, w: 48, h: 14, data: '{{工号}}', style: { format: 'CODE128', showText: true, color: '#111827' } }),
     text(12, 118, 120, 5, '人力资源部：            日期：{{__today}}', { fontSize: 8.5 }),
     makeElement('image', { x: 12, y: 132, w: 20, h: 7.4, src: HANS_LASER_LOGO, fit: 'contain' }),
-    text(36, 133, 162, 5, '薪酬保密 · 本工资条由「排版打印」生成', { fontSize: 7.5, color: '#9CA3AF', align: 'center' }),
     makeElement('qrcode', { x: 174, y: 96, w: 24, h: 24, data: '{{工号}}' }),
   ]
   return {
@@ -683,7 +678,6 @@ function buildCertificate() {
     text(212, 152, 58, 6, '发证日期：{{发证日期}}', { fontSize: 9, align: 'right' }),
     makeElement('qrcode', { x: 30, y: 150, w: 22, h: 22, data: '{{证书编号}}' }),
     text(30, 173, 24, 4, '扫码验真', { fontSize: 6.5, color: '#9CA3AF', align: 'center' }),
-    text(110, 178, 140, 5, '本证书由「排版打印」生成，可在发证机构核验', { fontSize: 7, color: '#9CA3AF', align: 'center' }),
   ]
   return {
     id: 'sc-certificate',
@@ -736,7 +730,6 @@ function buildAttendance() {
       },
     ),
     text(16, 180, 265, 6, '制表人：{{制单人}}          部门负责人：            行政审核：            日期：{{__today}}', { fontSize: 9 }),
-    text(16, 190, 265, 5, '本考勤表由「排版打印」生成 · 数据来自多维台账实时记录', { fontSize: 7.5, color: '#9CA3AF', align: 'center' }),
   ]
   return {
     id: 'sc-attendance',
@@ -858,13 +851,6 @@ function buildFormDoc(cfg) {
       }),
     )
   }
-  elements.push(
-    text(62, 274, 132, 5, cfg.footer || '本单据由「排版打印」生成 · 第 {{__index}} / {{__count}} 页', {
-      fontSize: 7.5,
-      color: '#9CA3AF',
-      align: 'right',
-    }),
-  )
   return {
     id: cfg.id,
     name: cfg.name,
@@ -901,7 +887,6 @@ function buildSummaryDoc(cfg) {
       },
     }),
     text(16, 188, 265, 6, cfg.signLine || '制表人：{{制单人}}          审核：                日期：{{__today}}', { fontSize: 9 }),
-    text(16, 198, 265, 5, '本表由「排版打印」生成 · 数据来自多维台账实时记录', { fontSize: 7.5, color: '#9CA3AF', align: 'center' }),
   ]
   return {
     id: cfg.id,
@@ -925,7 +910,6 @@ function buildLabelDoc(cfg) {
     text(5, 42, 90, 5, '仓库：{{仓库}}    数量：{{账面数量}}', { fontSize: 8 }),
     text(5, 50, 64, 5, '盘点人：{{盘点人}}    状态：{{状态}}', { fontSize: 7.2, color: '#6B7280' }),
     makeElement('qrcode', { x: 73, y: 41, w: 21, h: 21, data: '{{物料编码}}' }),
-    text(5, 59, 90, 4, cfg.labelNote || '本标签由「排版打印」生成', { fontSize: 6, color: '#9CA3AF' }),
   ]
   return {
     id: cfg.id,

@@ -262,14 +262,6 @@ function buildReceiptTemplate() {
     line(78, 257, 50, 1, { style: { color: '#6B7280', thickness: 0.2, dashed: false } }),
     line(140, 257, 50, 1, { style: { color: '#6B7280', thickness: 0.2, dashed: false } }),
     makeElement('barcode', { x: 16, y: 264, w: 46, h: 14, data: '{{单据编号}}', style: { format: 'CODE128', showText: true, color: '#111827' } }),
-    t({
-      x: 66,
-      y: 269,
-      w: 128,
-      h: 6,
-      text: '本单据由「排版打印」生成 · 第 {{__index}} / {{__count}} 页',
-      style: { ...TEXT_STYLE, fontSize: 7.5, color: '#6B7280', align: 'right' },
-    }),
   ]
   return {
     id: 'tpl-receipt',
@@ -405,7 +397,6 @@ function buildSummaryTemplate() {
       },
     }),
     t({ x: 16, y: 190, w: 265, h: 6, text: '制表人：{{制单人}}          审核：                日期：{{__today}}', style: { ...TEXT_STYLE, fontSize: 9 } }),
-    t({ x: 16, y: 198, w: 265, h: 5, text: '本汇总表由「排版打印」生成 · 数据来自多维表格实时记录', style: { ...TEXT_STYLE, fontSize: 7.5, color: '#9CA3AF', align: 'center' } }),
   ]
   return {
     id: 'tpl-summary',
@@ -426,6 +417,7 @@ export function buildBlankTemplate(dataset = 'inventory') {
     name: '未命名排版',
     dataset,
     builtin: false,
+    draft: true,
     singlePage: false,
     page: { width: 210, height: 297, bg: '#FFFFFF' },
     elements: [],

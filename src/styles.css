@@ -3408,6 +3408,37 @@ button {
   background: #245bdb;
 }
 
+.tm-card-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.tm-save-btn {
+  border: 1px solid #3370ff;
+  background: #fff;
+  color: #3370ff;
+  font-size: 10.5px;
+  padding: 1px 7px;
+  border-radius: 4px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.tm-save-btn:hover {
+  background: #f0f5ff;
+}
+
+.tb-save-btn.is-draft {
+  color: #3370ff;
+  border-color: #cfe0ff;
+  background: #f0f5ff;
+}
+
+.tb-save-btn.is-draft:hover {
+  background: #e1ecff;
+}
+
 .tm-empty {
   padding: 36px 10px;
   display: flex;

@@ -8,7 +8,6 @@ import CanvasPage from './components/CanvasPage.jsx'
 import SignaturePad from './components/SignaturePad.jsx'
 import PrintRoot, { Sheet, getRenderPages } from './components/PrintSheet.jsx'
 import Icon from './components/Icon.jsx'
-import { getDemoDataset } from './data/demo.js'
 import {
   DEFAULT_LOGO_KEY,
   HANS_LASER_LOGO,
@@ -21,12 +20,13 @@ import { SCENARIO_CATEGORIES } from './lib/scenarioTemplates.js'
 import { buildModuleElements, getModuleBounds } from './lib/modules.js'
 import { adaptTemplateToData } from './lib/adaptTemplate.js'
 import { adjustModuleSpacing, adjustLineHeight, scaleTemplateFonts, fitOnePage, perfectLayout } from './lib/autoLayout.js'
+import { getTemplateDataset } from './lib/exampleData.js'
 import { TEXT_STYLE, buildBlankTemplate, builtinTemplates, makeElement } from './lib/templates.js'
 import { clamp, downloadJson, round, uid } from './lib/utils.js'
 import { loadFeishuTable, watchFeishuEvents } from './lib/feishu.js'
 
 const STORAGE_KEY = 'paiban.print.templates.v1'
-const STORAGE_VERSION = 4
+const STORAGE_VERSION = 5
 const PX_PER_MM = 96 / 25.4
 
 function rid(rec) {
@@ -77,11 +77,21 @@ function migrateStoredTemplates(parsed) {
     }
     if (t.scenarioId && freshScenarios.has(t.scenarioId)) {
       const fresh = structuredClone(freshScenarios.get(t.scenarioId))
-      return { ...fresh, id: t.id, name: t.name || fresh.name, builtin: false, scenarioId: t.scenarioId }
+      return {
+        ...fresh,
+        id: t.id,
+        name: t.name || fresh.name,
+        builtin: false,
+        scenarioId: t.scenarioId,
+        draft: t.draft !== undefined ? t.draft : true,
+      }
     }
     return {
       ...t,
-      elements: (t.elements || []).map((el) => {
+      draft: t.draft !== undefined ? t.draft : true,
+      elements: (t.elements || [])
+        .filter((el) => !(typeof el?.text === 'string' && el.text.includes('「排版打印」生成')))
+        .map((el) => {
         let next = el
         if (el.type === 'image' && typeof el.src === 'string' && el.src.startsWith('data:image/svg+xml')) {
           next = { ...next, src: HANS_LASER_LOGO, w: el.w <= 20 ? 30 : el.w, h: el.h <= 20 ? 11.2 : el.h }
@@ -188,10 +198,11 @@ export default function App() {
   const templates = doc.templates
   const activeTemplate = templates.find((t) => t.id === doc.activeId) || templates[0]
 
-  const initialDataset = activeTemplate?.dataset || 'inventory'
-  const [data, setData] = useState(() => getDemoDataset(initialDataset))
+  const [data, setData] = useState(() => getTemplateDataset(activeTemplate))
   const [loadingData, setLoadingData] = useState(true)
-  const [selectedIds, setSelectedIds] = useState(() => getDemoDataset(initialDataset).records.map((r) => r.recordId))
+  const [selectedIds, setSelectedIds] = useState(() =>
+    getTemplateDataset(activeTemplate).records.map((r) => r.recordId),
+  )
   const [currentIndex, setCurrentIndex] = useState(0)
   const [mode, setMode] = useState('preview')
   const [leftTab, setLeftTab] = useState('data')
@@ -221,8 +232,11 @@ export default function App() {
     toastTimer.current = setTimeout(() => setToastMsg(''), 2400)
   }, [])
 
-  const applyDemoDataset = useCallback((key) => {
-    const ds = getDemoDataset(key || 'inventory')
+  const applyDemoDataset = useCallback((tplOrKey) => {
+    const ds =
+      tplOrKey && typeof tplOrKey === 'object'
+        ? getTemplateDataset(tplOrKey)
+        : getTemplateDataset({ dataset: tplOrKey || 'inventory' })
     setData(ds)
     setSelectedIds(ds.records.map((r) => r.recordId))
     setCurrentIndex(0)
@@ -366,7 +380,7 @@ export default function App() {
 
   const refreshData = useCallback(async () => {
     if (data.source === 'demo') {
-      const ds = getDemoDataset(activeTemplate?.dataset || 'inventory')
+      const ds = getTemplateDataset(activeTemplate)
       setData(ds)
       setSelectedIds(ds.records.map((r) => rid(r)))
       setCurrentIndex(0)
@@ -450,7 +464,7 @@ export default function App() {
       const tpl = templates.find((t) => t.id === id)
       const changed = id !== doc.activeId
       history.update((d) => (d.activeId === id ? d : { ...d, activeId: id }))
-      if (changed && tpl && data.source === 'demo') applyDemoDataset(tpl.dataset || 'inventory')
+      if (changed && tpl && data.source === 'demo') applyDemoDataset(tpl)
       setSelectedElementId(null)
       setPlacingModule(null)
       if (isNarrow) setLeftOpen(false)
@@ -778,6 +792,7 @@ export default function App() {
       const copy = structuredClone(src)
       copy.id = uid('tpl')
       copy.builtin = false
+      copy.draft = true
       delete copy.scenarioId
       copy.name = `${src.name} 副本`
       history.update((d) => {
@@ -816,11 +831,12 @@ export default function App() {
       const copy = applyBrandLogoToTemplate(structuredClone(tpl), doc.logoKey)
       copy.id = uid('tpl')
       copy.builtin = false
+      copy.draft = true
       delete copy.scenarioId
       copy.dataset = copy.dataset || 'inventory'
       if (!copy.name) copy.name = '导入的排版'
       history.update((d) => ({ ...d, templates: [...d.templates, copy], activeId: copy.id }))
-      if (data.source === 'demo') applyDemoDataset(copy.dataset)
+      if (data.source === 'demo') applyDemoDataset(copy)
       setSelectedElementId(null)
       toast(`已导入模板「${copy.name}」`)
     },
@@ -846,10 +862,11 @@ export default function App() {
       const copy = applyBrandLogoToTemplate(structuredClone(sc), doc.logoKey)
       copy.id = uid('tpl')
       copy.builtin = false
+      copy.draft = true
       copy.scenarioId = sc.id
       copy.dataset = copy.dataset || 'inventory'
       history.update((d) => ({ ...d, templates: [...d.templates, copy], activeId: copy.id }))
-      if (data.source === 'demo') applyDemoDataset(copy.dataset)
+      if (data.source === 'demo') applyDemoDataset(copy)
       setSelectedElementId(null)
       if (isNarrow) setLeftOpen(false)
       toast(`已添加场景模板「${copy.name}」`)
@@ -983,6 +1000,7 @@ export default function App() {
     const adapted = res.template
     adapted.id = uid('tpl')
     adapted.builtin = false
+    adapted.draft = true
     delete adapted.scenarioId
     history.update((d) => ({
       ...d,
@@ -1079,6 +1097,24 @@ export default function App() {
         : '当前模板内容已在一页内',
     )
   }, [activeTemplate, layoutContext, updateActive, toast])
+
+  const saveTemplate = useCallback(
+    (id) => {
+      const targetId = id || doc.activeId
+      const tpl = templates.find((t) => t.id === targetId)
+      if (!tpl) return
+      if (!tpl.draft) {
+        toast(`「${tpl.name}」已在「我的模板」中`)
+        return
+      }
+      history.update((d) => ({
+        ...d,
+        templates: d.templates.map((t) => (t.id === targetId ? { ...t, draft: false } : t)),
+      }))
+      toast(`已保存「${tpl.name}」到「我的模板」`)
+    },
+    [doc.activeId, templates, history, toast],
+  )
 
   const exportTemplate = useCallback(() => {
     if (!activeTemplate) return
@@ -1248,6 +1284,7 @@ export default function App() {
             logoKey={doc.logoKey || DEFAULT_LOGO_KEY}
             onChangeLogo={changeBrandLogo}
             onOpenTemplates={() => setTemplateModalOpen(true)}
+            onSaveTemplate={saveTemplate}
             onAdaptTemplate={adaptActiveTemplate}
             onPerfectLayout={handlePerfectLayout}
             onOnePage={handleOnePage}
@@ -1449,6 +1486,7 @@ export default function App() {
               templates={templates}
               activeId={activeTemplate.id}
               onSwitchTemplate={selectTemplate}
+              onSaveTemplate={saveTemplate}
               onNewTemplate={newTemplate}
               onUseScenarioTemplate={useScenarioTemplate}
               onGenerateFromFields={generateFromFields}
@@ -1595,6 +1633,7 @@ export default function App() {
           currentRecord={currentRecord}
           records={records}
           onSwitchTemplate={selectTemplate}
+          onSaveTemplate={saveTemplate}
           onNewTemplate={newTemplate}
           onUseScenarioTemplate={useScenarioTemplate}
           onGenerateFromFields={generateFromFields}

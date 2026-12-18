@@ -26,6 +26,7 @@ export default function TopBar({
   logoKey,
   onChangeLogo,
   onOpenTemplates,
+  onSaveTemplate,
   onAdaptTemplate,
   onPerfectLayout,
   onOnePage,
@@ -92,6 +93,14 @@ export default function TopBar({
           onChange={(e) => onRenameTemplate(e.target.value)}
           title="点击修改模板名称"
         />
+        <button
+          className={`btn btn-ghost tb-template-btn tb-save-btn ${template?.draft ? 'is-draft' : ''}`}
+          onClick={() => onSaveTemplate?.()}
+          title={template?.draft ? '保存到「我的模板」' : '模板已保存'}
+        >
+          <Icon name="check" size={14} />
+          {template?.draft ? '保存模板' : '已保存'}
+        </button>
         <button
           className="btn btn-ghost tb-template-btn"
           onClick={onOpenTemplates}

@@ -46,6 +46,7 @@ export default function SidebarView({
   templates,
   activeId,
   onSwitchTemplate,
+  onSaveTemplate,
   onNewTemplate,
   onUseScenarioTemplate,
   onGenerateFromFields,
@@ -429,6 +430,7 @@ export default function SidebarView({
           currentRecord={current}
           records={records}
           onSwitchTemplate={onSwitchTemplate}
+          onSaveTemplate={onSaveTemplate}
           onNewTemplate={onNewTemplate}
           onUseScenarioTemplate={onUseScenarioTemplate}
           onGenerateFromFields={onGenerateFromFields}

@@ -26,9 +26,20 @@ export default function LeftPanel({
   onRefreshData,
   onCollapse,
   moduleCtx,
+  hasSeal,
+  onImportSeal,
 }) {
   const [keyword, setKeyword] = useState('')
+  const [moduleCat, setModuleCat] = useState('all')
   const records = data.records || []
+  const totalModules = useMemo(
+    () => MODULE_CATEGORIES.reduce((sum, cat) => sum + cat.modules.length, 0),
+    [],
+  )
+  const visibleCats = useMemo(
+    () => (moduleCat === 'all' ? MODULE_CATEGORIES : MODULE_CATEGORIES.filter((c) => c.key === moduleCat)),
+    [moduleCat],
+  )
 
   const moduleFieldNames = useMemo(() => {
     const set = new Set()
@@ -82,16 +93,41 @@ export default function LeftPanel({
           <div className="scenario-hero">
             <div className="scenario-hero-title">
               <Icon name="module" size={14} />
-              模块预制
+              模块库
+              <span className="module-total">{totalModules} 个</span>
             </div>
             <div className="scenario-hero-desc">
-              模块会按当前选中的表格行和字段自动生成内容；点击后在页面上点击选择放置位置，放好后可整体拖动调整。
+              模块按当前行数据自动生成；点击后自动预置推荐位置，移动时自动吸附对齐已有元素与页边距，点击放置。
             </div>
           </div>
-          {MODULE_CATEGORIES.map((cat) => (
+          <div className="module-cats">
+            <button
+              type="button"
+              className={`module-cat-btn ${moduleCat === 'all' ? 'active' : ''}`}
+              onClick={() => setModuleCat('all')}
+            >
+              全部
+              <span className="module-cat-count">{totalModules}</span>
+            </button>
+            {MODULE_CATEGORIES.map((cat) => (
+              <button
+                key={cat.key}
+                type="button"
+                className={`module-cat-btn ${moduleCat === cat.key ? 'active' : ''}`}
+                onClick={() => setModuleCat(cat.key)}
+              >
+                {cat.label}
+                <span className="module-cat-count">{cat.modules.length}</span>
+              </button>
+            ))}
+          </div>
+          {visibleCats.map((cat) => (
             <div key={cat.key} className="sc-group">
-              <div className="sc-group-head">
-                <span className="sc-group-title">{cat.label}</span>
+              <div className="sc-group-head module-cat-head">
+                <span className="sc-group-title">
+                  {cat.label}
+                  <span className="module-cat-num">{cat.modules.length}</span>
+                </span>
                 <span className="sc-group-desc">{cat.desc}</span>
               </div>
               <div className="module-list">
@@ -99,11 +135,12 @@ export default function LeftPanel({
                   const built = buildModuleElements(mod, moduleCtx)
                   const allFields = collectModuleFields(built).filter((name) => moduleFieldNames.has(name))
                   const usedFields = allFields.slice(0, 4)
+                  const needSeal = mod.requiresSeal && !hasSeal
                   return (
                     <button
                       key={mod.id}
                       type="button"
-                      className="module-card"
+                      className={`module-card ${needSeal ? 'needs-seal' : ''}`}
                       onClick={() => onInsertModule(mod)}
                     >
                       <span className="module-icon">
@@ -112,11 +149,15 @@ export default function LeftPanel({
                       <span className="module-main">
                         <span className="module-name">{mod.name}</span>
                         <span className="module-desc">{mod.desc}</span>
-                        {usedFields.length > 0 && (
-                          <span className="module-fields">
-                            当前行字段：{usedFields.join('、')}
-                            {allFields.length > 4 ? '…' : ''}
-                          </span>
+                        {needSeal ? (
+                          <span className="module-fields module-need-seal">需先导入印章图片</span>
+                        ) : (
+                          usedFields.length > 0 && (
+                            <span className="module-fields">
+                              当前行字段：{usedFields.join('、')}
+                              {allFields.length > 4 ? '…' : ''}
+                            </span>
+                          )
                         )}
                       </span>
                       <span className="module-add">
@@ -246,15 +287,32 @@ export default function LeftPanel({
             <span className="muted">点击添加</span>
           </div>
           <div className="comp-grid">
-            {ELEMENT_META.map((m) => (
-              <button key={m.type} className="comp-card" onClick={() => onAddElement(m.type)}>
-                <span className="comp-icon">
-                  <Icon name={m.icon} size={20} />
-                </span>
-                <span className="comp-label">{m.label}</span>
-                <span className="comp-desc">{m.desc}</span>
-              </button>
-            ))}
+            {ELEMENT_META.map((m) => {
+              const needSeal = m.type === 'seal' && !hasSeal
+              return (
+                <button key={m.type} className="comp-card" onClick={() => onAddElement(m.type)}>
+                  <span className="comp-icon">
+                    <Icon name={m.icon} size={20} />
+                  </span>
+                  <span className="comp-label">{m.label}</span>
+                  <span className="comp-desc">{needSeal ? '需先导入印章图片' : m.desc}</span>
+                </button>
+              )
+            })}
+          </div>
+          <div className="seal-import-card">
+            <div className="seal-import-main">
+              <div className="seal-import-title">
+                <Icon name="seal" size={14} />
+                电子印章
+              </div>
+              <div className="seal-import-desc">
+                {hasSeal ? '已导入印章，可在画布中直接添加或使用「公司印章」模块。' : '使用印章前需先导入透明底印章图片（PNG）。'}
+              </div>
+            </div>
+            <button type="button" className="btn btn-ghost btn-sm" onClick={onImportSeal}>
+              {hasSeal ? '更换印章' : '导入印章'}
+            </button>
           </div>
           <div className="tips-card">
             <div className="tips-title">

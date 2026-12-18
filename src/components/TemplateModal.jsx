@@ -26,7 +26,7 @@ const CREATE_CARDS = [
   { key: 'ai', title: 'AI 智能生成模板', desc: '描述需求，一键生成排版', icon: 'sparkle', tone: 'teal' },
 ]
 
-function TemplateThumb({ template, record, records }) {
+function TemplateThumb({ template, record, records, sealImage }) {
   const pw = template.page.width * PX_PER_MM
   const ph = template.page.height * PX_PER_MM
   const scale = Math.min(100 / pw, 82 / ph)
@@ -41,7 +41,7 @@ function TemplateThumb({ template, record, records }) {
         <Sheet
           template={template}
           record={record}
-          ctx={{ allRecords: records, recordCount: records.length, index: 0 }}
+          ctx={{ allRecords: records, recordCount: records.length, index: 0, sealImage }}
           mode="print"
         />
       </div>
@@ -49,13 +49,13 @@ function TemplateThumb({ template, record, records }) {
   )
 }
 
-function TemplateCard({ item, badge, onUse, onSave }) {
+function TemplateCard({ item, badge, onUse, onSave, sealImage }) {
   const { template, record, records, category, isDraft } = item
   return (
     <div className="tm-card" onClick={onUse}>
       <div className="tm-thumb">
         {badge && <span className="tm-badge">{badge}</span>}
-        <TemplateThumb template={template} record={record} records={records} />
+        <TemplateThumb template={template} record={record} records={records} sealImage={sealImage} />
       </div>
       <div className="tm-card-name" title={template.name}>
         {template.name}
@@ -106,6 +106,7 @@ export default function TemplateModal({
   onGenerateViewTemplate,
   onToast,
   logoKey,
+  sealImage,
 }) {
   const [tab, setTab] = useState('create')
   const [query, setQuery] = useState('')
@@ -208,6 +209,7 @@ export default function TemplateModal({
               badge={badge}
               onUse={() => handleUse(item)}
               onSave={() => onSaveTemplate?.(item.template.id)}
+              sealImage={sealImage}
             />
           )
         })}

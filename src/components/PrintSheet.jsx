@@ -2,14 +2,14 @@ import React from 'react'
 import ElementView from './ElementView'
 import { recordLabel, sigKeyOf } from '../lib/utils'
 
-export function getRenderPages(template, selectedRecords, allRecords) {
+export function getRenderPages(template, selectedRecords, allRecords, sealImage = '') {
   if (template.singlePage) {
     const record = selectedRecords[0] || allRecords[0] || {}
     return [
       {
         record,
         sigKey: '__summary',
-        ctx: { allRecords, recordCount: allRecords.length, index: 0 },
+        ctx: { allRecords, recordCount: allRecords.length, index: 0, sealImage },
         label: '整表汇总 · 全部记录',
       },
     ]
@@ -17,7 +17,7 @@ export function getRenderPages(template, selectedRecords, allRecords) {
   return selectedRecords.map((record, index) => ({
     record,
     sigKey: sigKeyOf(record, `__row_${index}`),
-    ctx: { allRecords, recordCount: selectedRecords.length, index },
+    ctx: { allRecords, recordCount: selectedRecords.length, index, sealImage },
     label: `第 ${index + 1} 张 · ${recordLabel(record, index)}`,
   }))
 }

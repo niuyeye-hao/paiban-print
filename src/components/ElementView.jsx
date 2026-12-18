@@ -373,9 +373,28 @@ export default function ElementView({
 
   if (el.type === 'seal') {
     const st = el.style || {}
-    const color = st.color || '#D93025'
-    const label = resolveText(el.text || '', record, ctx)
-    const sub = resolveText(el.sub || '', record, ctx)
+    const sealSrc = ctx?.sealImage
+    if (!sealSrc) {
+      return (
+        <div
+          style={{
+            ...base,
+            overflow: 'visible',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            border: '0.3mm dashed #D93025',
+            borderRadius: '50%',
+            color: '#D93025',
+            fontSize: '7.5pt',
+            textAlign: 'center',
+            boxSizing: 'border-box',
+          }}
+        >
+          请先导入印章
+        </div>
+      )
+    }
     return (
       <div
         style={{
@@ -384,42 +403,21 @@ export default function ElementView({
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'center',
-          transform: `rotate(${st.rotate ?? -12}deg)`,
+          transform: `rotate(${st.rotate ?? 0}deg)`,
         }}
       >
-        <div
+        <img
+          src={sealSrc}
+          alt="印章"
+          draggable={false}
           style={{
             width: '100%',
             height: '100%',
-            borderRadius: '50%',
-            border: `0.8mm solid ${color}`,
-            display: 'flex',
-            flexDirection: 'column',
-            alignItems: 'center',
-            justifyContent: 'center',
-            color,
-            boxSizing: 'border-box',
-            position: 'relative',
-            padding: '2mm',
-            textAlign: 'center',
+            objectFit: 'contain',
+            opacity: st.opacity ?? 0.92,
+            pointerEvents: 'none',
           }}
-        >
-          <div
-            style={{
-              position: 'absolute',
-              inset: '1.2mm',
-              borderRadius: '50%',
-              border: `0.25mm solid ${color}`,
-              opacity: 0.85,
-            }}
-          />
-          <div style={{ fontSize: `${st.fontSize || 7.5}pt`, fontWeight: 700, lineHeight: 1.25 }}>{label}</div>
-          {sub && (
-            <div style={{ fontSize: `${Math.max(5, (st.fontSize || 7.5) - 1.5)}pt`, marginTop: '0.6mm', letterSpacing: '0.3mm' }}>
-              {sub}
-            </div>
-          )}
-        </div>
+        />
       </div>
     )
   }

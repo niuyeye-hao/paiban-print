@@ -191,26 +191,84 @@ function buildBankInfo(ctx) {
   return els
 }
 
-function buildDetailTable(ctx) {
+function pickArrayColumns(ctx, preferred = []) {
   const { name: arrayName, rows } = pickArrayField(ctx)
   const firstRow = rows[0] || {}
   let keys = Object.keys(firstRow).filter((k) => k && !k.startsWith('__'))
-  if (!keys.length) keys = ['品名', '规格', '单位', '数量', '单价', '金额']
-  keys = keys.slice(0, 6)
+  if (keys.length && preferred.length) {
+    const ordered = []
+    preferred.forEach((p) => {
+      const hit = keys.find((k) => k.includes(p))
+      if (hit && !ordered.includes(hit)) ordered.push(hit)
+    })
+    keys.forEach((k) => {
+      if (!ordered.includes(k)) ordered.push(k)
+    })
+    keys = ordered
+  }
+  if (!keys.length) keys = preferred.length ? preferred : ['品名', '规格', '单位', '数量', '单价', '金额']
+  return { arrayName, keys: keys.slice(0, 6) }
+}
+
+function buildArrayTable(ctx, opts = {}) {
+  const {
+    preferred = [],
+    seq = true,
+    fontSize = 9,
+    headerBg = '#EAF1FF',
+    headerColor = '#123B7A',
+    minRows = 5,
+    h = 55,
+  } = opts
+  const { arrayName, keys } = pickArrayColumns(ctx, preferred)
   const widths = splitWidths(178, keys.length)
-  const columns = keys.map((key, i) => ({ field: key, label: key, width: widths[i] }))
   return [
-    table(0, 0, 178, 55, {
+    table(0, 0, 178, h, {
       mode: 'array',
       field: arrayName,
-      columns,
+      columns: keys.map((key, i) => ({ field: key, label: key, width: widths[i] })),
       showHeader: true,
-      showSeq: true,
+      showSeq: seq,
       seqLabel: '序号',
-      minRows: 5,
-      style: { ...TABLE_STYLE },
+      minRows,
+      style: { ...TABLE_STYLE, fontSize, headerBg, headerColor },
     }),
   ]
+}
+
+function buildDetailTable(ctx) {
+  return buildArrayTable(ctx, { preferred: ['品名', '规格', '单位', '数量', '单价', '金额'] })
+}
+
+function buildSimpleDetailTable(ctx) {
+  return buildArrayTable(ctx, {
+    preferred: ['品名', '规格', '单位', '数量', '单价', '金额'],
+    seq: false,
+    fontSize: 8.5,
+    headerBg: '#F2F3F5',
+    headerColor: '#1F2329',
+    minRows: 4,
+    h: 45,
+  })
+}
+
+function buildProductTable(ctx) {
+  return buildArrayTable(ctx, {
+    preferred: ['产品', '品名', '名称', '规格', '型号', '单位', '数量', '单价', '金额'],
+    fontSize: 9,
+    headerBg: '#EAF1FF',
+    headerColor: '#123B7A',
+  })
+}
+
+function buildFeeTable(ctx) {
+  return buildArrayTable(ctx, {
+    preferred: ['费用', '项目', '类别', '摘要', '金额', '税率', '税额', '备注'],
+    fontSize: 9,
+    headerBg: '#F5F8FF',
+    headerColor: '#123B7A',
+    h: 50,
+  })
 }
 
 function buildRecordsTable(ctx) {
@@ -325,6 +383,342 @@ function buildTerms(ctx) {
   ]
 }
 
+function buildCompactHeader(ctx) {
+  const logo = getBrandLogo(ctx?.logoKey)
+  const companyField = pickFields(ctx, ['公司名称', '单位名称'], 1, { fill: false })[0]
+  const companyText = companyField ? placeholder(companyField.name) : logo.company || '公司名称'
+  return [
+    makeElement('image', { x: 0, y: 0, w: 30, h: 11, src: logo.src, fit: 'contain' }),
+    t(34, 1, 144, 9, companyText, { fontSize: 13, bold: true, color: '#123B7A' }),
+    line(0, 14.5, 178, 1),
+  ]
+}
+
+function buildBilingualHeader(ctx) {
+  const logo = getBrandLogo(ctx?.logoKey)
+  const companyField = pickFields(ctx, ['公司名称', '单位名称'], 1, { fill: false })[0]
+  const cn = companyField ? placeholder(companyField.name) : logo.company || '公司名称'
+  return [
+    makeElement('image', { x: 0, y: 0, w: 32, h: 12, src: logo.src, fit: 'contain' }),
+    t(36, 0, 142, 8, cn, { fontSize: 12.5, bold: true, color: '#123B7A' }),
+    t(36, 7.6, 142, 5, "HAN'S LASER TECHNOLOGY INDUSTRY GROUP CO., LTD.", {
+      fontSize: 6.5,
+      color: '#6B7280',
+      letterSpacing: 0.2,
+    }),
+    line(0, 17, 178, 1),
+  ]
+}
+
+function buildTitleMeta(ctx) {
+  const title = ctx?.tableName || '单据标题'
+  const fields = pickFields(ctx, ['编号', '单号', '日期', '制单', '部门', '客户', '供应商'], 4, { fill: false })
+  const parts = fields.length
+    ? fields.map((f) => `${f.name}：${placeholder(f.name)}`)
+    : ['单据编号：{{单据编号}}', '日期：{{日期}}']
+  return [
+    t(0, 0, 178, 11, title, { fontSize: 19, bold: true, align: 'center', color: '#123B7A' }),
+    t(0, 12, 178, 5, parts.join('　　'), { fontSize: 8.5, align: 'center', color: '#6B7280' }),
+    line(0, 19, 178, 1, { color: '#123B7A', thickness: 0.5 }),
+  ]
+}
+
+function buildInfo3Col(ctx) {
+  let items = pickFields(ctx, ['编号', '日期', '客户', '供应商', '部门', '联系人', '电话', '仓库', '项目', '金额', '状态', '备注'], 9)
+  if (!items.length) {
+    items = ['单据编号', '日期', '部门', '经办人', '客户', '联系电话', '仓库', '状态', '备注'].map((name) => ({ name }))
+  }
+  const cols = 3
+  const cellW = 178 / cols
+  const rowH = 9
+  const rows = Math.ceil(items.length / cols)
+  const h = rows * rowH
+  const els = [rect(0, 0, 178, h)]
+  for (let c = 1; c < cols; c += 1) {
+    els.push(line(Math.round(c * cellW * 10) / 10, 0, 1, h, { color: '#D0D3D6', thickness: 0.2 }))
+  }
+  for (let r = 1; r < rows; r += 1) {
+    els.push(line(0, r * rowH, 178, 1, { color: '#D0D3D6', thickness: 0.2 }))
+  }
+  items.forEach((f, i) => {
+    const col = i % cols
+    const row = Math.floor(i / cols)
+    els.push(
+      t(col * cellW + 1.5, row * rowH + 0.5, cellW - 3, rowH - 1, `${f.name}：${placeholder(f.name)}`, {
+        fontSize: 8,
+        valign: 'middle',
+      }),
+    )
+  })
+  return els
+}
+
+function buildSingleInfo(ctx) {
+  let items = pickFields(ctx, ['编号', '日期', '客户名称', '供应商', '联系人', '电话', '地址', '备注'], 6)
+  if (!items.length) {
+    items = ['单据编号', '日期', '往来单位', '联系人', '联系电话', '地址'].map((name) => ({ name }))
+  }
+  const rowH = 8
+  const els = [rect(0, 0, 178, items.length * rowH)]
+  for (let r = 1; r < items.length; r += 1) {
+    els.push(line(0, r * rowH, 178, 1, { color: '#D0D3D6', thickness: 0.2 }))
+  }
+  items.forEach((f, i) => {
+    els.push(t(2, i * rowH + 0.5, 174, rowH - 1, `${f.name}：${placeholder(f.name)}`, { fontSize: 9, valign: 'middle' }))
+  })
+  return els
+}
+
+function buildDateCodeBar(ctx) {
+  const fields = pickFields(ctx, ['编号', '单号', '日期', '制单', '部门', '经办'], 4, { fill: false })
+  const parts = fields.length
+    ? fields.map((f) => `${f.name}：${placeholder(f.name)}`)
+    : ['单据编号：{{单据编号}}', '日期：{{日期}}']
+  return [
+    rect(0, 0, 178, 9, { fill: '#F5F8FF', borderColor: '#D6E4FF' }),
+    t(3, 1.5, 172, 6, parts.join('　｜　'), { fontSize: 8.5, color: '#123B7A', valign: 'middle' }),
+  ]
+}
+
+function buildShippingInfo(ctx) {
+  let items = pickFields(ctx, ['收货人', '联系人', '联系电话', '电话', '收货地址', '地址', '物流', '运单', '发货'], 4, { fill: false })
+  if (!items.length) items = ['收货人', '联系电话', '收货地址', '物流单号'].map((name) => ({ name }))
+  const els = [
+    rect(0, 0, 178, 23),
+    t(2, 0.5, 80, 6, '收货 / 物流信息', { fontSize: 9, bold: true, color: '#123B7A' }),
+    line(89, 6.5, 1, 15.5, { color: '#D0D3D6', thickness: 0.2 }),
+  ]
+  const slots = [
+    [2, 7],
+    [2, 14.5],
+    [92, 7],
+    [92, 14.5],
+  ]
+  items.slice(0, 4).forEach((f, i) => {
+    const [x, y] = slots[i]
+    els.push(t(x, y, 84, 7, `${f.name}：${placeholder(f.name)}`, { fontSize: 8.5, valign: 'middle' }))
+  })
+  return els
+}
+
+function buildProjectInfo(ctx) {
+  let items = pickFields(ctx, ['项目名称', '项目编号', '负责人', '开始日期', '结束日期', '项目状态', '客户'], 6, { fill: false })
+  if (!items.length) items = ['项目名称', '项目编号', '负责人', '开始日期', '结束日期', '项目状态'].map((name) => ({ name }))
+  const rowH = 9
+  const rows = Math.max(2, Math.ceil(items.length / 2))
+  const headH = 6.5
+  const h = headH + rows * rowH
+  const els = [rect(0, 0, 178, h), t(2, 0.5, 80, 6, '项目信息', { fontSize: 9, bold: true, color: '#123B7A' })]
+  for (let r = 0; r < rows; r += 1) {
+    els.push(line(0, headH + r * rowH, 178, 1, { color: '#D0D3D6', thickness: 0.2 }))
+  }
+  els.push(line(89, headH, 1, h - headH, { color: '#D0D3D6', thickness: 0.2 }))
+  items.slice(0, 6).forEach((f, i) => {
+    const col = i % 2
+    const row = Math.floor(i / 2)
+    els.push(
+      t(col === 0 ? 2 : 92, headH + row * rowH + 0.5, 84, rowH - 1, `${f.name}：${placeholder(f.name)}`, {
+        fontSize: 8.5,
+        valign: 'middle',
+      }),
+    )
+  })
+  return els
+}
+
+function buildRemarkBox(ctx) {
+  const remarkField = pickFields(ctx, ['备注', '说明', '原因'], 1, { fill: false })[0]
+  return [
+    rect(0, 0, 178, 18, { fill: '#FAFAFA' }),
+    t(2, 1, 60, 5, '备注', { fontSize: 8.5, bold: true, color: '#4B5563' }),
+    t(2, 6.5, 174, 10, remarkField ? placeholder(remarkField.name) : '请输入备注内容', {
+      fontSize: 9,
+      color: '#4B5563',
+      lineHeight: 1.45,
+    }),
+  ]
+}
+
+function buildNotice(ctx) {
+  const docName = ctx?.tableName || '单据'
+  const lines = [
+    `1. 请核对${docName}中的各项信息，如有错误请及时联系经办人更正。`,
+    '2. 签字或盖章后视为确认，涂改部分需加盖印章确认。',
+    '3. 本单据一式两份，双方各执一份，请妥善保管。',
+    '4. 如有疑问，请联系相关经办人员。',
+  ]
+  return [t(0, 0, 178, 28, lines.join('\n'), { fontSize: 8, color: '#6B7280', lineHeight: 1.7 })]
+}
+
+function buildTermsLong(ctx) {
+  const docName = ctx?.tableName || '单据'
+  const text = `一、本${docName}经双方签字盖章后生效，一式两份，双方各执一份。\n二、双方应按照约定履行各自义务，如发生争议应友好协商解决。\n三、未尽事宜，双方可另行签订补充协议，补充协议与本文件具有同等效力。`
+  return [t(0, 0, 178, 24, text, { fontSize: 8, color: '#6B7280', lineHeight: 1.6 })]
+}
+
+function buildContactFooter(ctx) {
+  const fields = pickFields(ctx, ['地址', '电话', '邮箱', '网址', '公司名称'], 4, { fill: false })
+  const parts = fields.length
+    ? fields.map((f) => `${f.name}：${placeholder(f.name)}`)
+    : ['公司地址：________', '联系电话：________', '电子邮箱：________']
+  return [
+    line(0, 0, 178, 1, { color: '#D0D3D6', thickness: 0.2 }),
+    t(0, 2, 178, 5, parts.slice(0, 3).join('　　'), { fontSize: 8, color: '#6B7280', align: 'center' }),
+    t(0, 7.5, 178, 5, parts.slice(3).join('　　') || '公司网址：________', { fontSize: 8, color: '#6B7280', align: 'center' }),
+  ]
+}
+
+function buildSignatureTwo(ctx) {
+  const clientField = pickFields(ctx, ['客户名称', '客户', '供应商', '单位名称'], 1, { fill: false })[0]
+  const company = getBrandLogo(ctx?.logoKey)
+  return [
+    t(0, 0, 84, 6, clientField ? `甲方（客户）：${placeholder(clientField.name)}` : '甲方（客户）：', { fontSize: 9 }),
+    sig(0, 7, 60, 14, '甲方签字'),
+    t(90, 0, 88, 6, `乙方（我方）：${company.name || ''}`, { fontSize: 9 }),
+    sig(90, 7, 60, 14, '乙方签字'),
+    t(0, 22, 84, 6, '日期：____年____月____日', { fontSize: 8.5, color: '#4B5563' }),
+    t(90, 22, 88, 6, '日期：____年____月____日', { fontSize: 8.5, color: '#4B5563' }),
+  ]
+}
+
+function buildDateSign(ctx) {
+  const fields = pickFields(ctx, ['经办', '制单', '审核', '部门', '日期'], 3, { fill: false })
+  const lineText = fields.length
+    ? fields.map((f) => `${f.name}：${placeholder(f.name)}`).join('　　')
+    : '经办人：{{经办人}}　　日期：{{日期}}'
+  return [
+    t(0, 0, 178, 6, lineText, { fontSize: 9 }),
+    sig(0, 7, 60, 14, '经办人签字'),
+    t(70, 13, 30, 6, '日期：', { fontSize: 9 }),
+    line(92, 18, 60, 1, { color: '#4B5563', thickness: 0.25, dashed: true }),
+  ]
+}
+
+function buildDiscountTax(ctx) {
+  const fields = pickFields(ctx, ['不含税', '税额', '税率', '价税合计', '折扣', '优惠'], 4, { fill: false })
+  const list = fields.length ? fields : [{ name: '不含税金额' }, { name: '税额' }, { name: '价税合计' }]
+  const h = 4 + list.length * 6.5
+  const els = [rect(0, 0, 178, h, { fill: '#F8FAFF', borderColor: '#D6E4FF' })]
+  list.slice(0, 4).forEach((f, i) => {
+    els.push(
+      t(3, 2 + i * 6.5, 172, 6, `${f.name}：￥${placeholder(f.name)}`, {
+        fontSize: 8.5,
+        align: 'right',
+        color: '#123B7A',
+      }),
+    )
+  })
+  return els
+}
+
+function buildQuantitySummary(ctx) {
+  const fields = pickFields(ctx, ['数量', '件数', '重量', '箱数', '体积', '总数量'], 4, { fill: false })
+  const list = fields.length ? fields : [{ name: '总数量' }, { name: '总件数' }, { name: '总重量' }]
+  const count = Math.min(4, list.length)
+  const cw = 178 / count
+  const els = [rect(0, 0, 178, 15)]
+  for (let i = 1; i < count; i += 1) els.push(line(i * cw, 0, 1, 15, { color: '#D0D3D6', thickness: 0.2 }))
+  list.slice(0, count).forEach((f, i) => {
+    els.push(t(i * cw + 2, 2, cw - 4, 5, f.name, { fontSize: 8, color: '#6B7280', align: 'center' }))
+    els.push(t(i * cw + 2, 7.5, cw - 4, 6, placeholder(f.name), { fontSize: 10, bold: true, color: '#123B7A', align: 'center' }))
+  })
+  return els
+}
+
+function buildSummaryCard(ctx) {
+  const amountField = pickFields(ctx, ['合计金额', '价税合计', '金额', '合计', '总额', '应收', '应付'], 1, { fill: false })[0]
+  const upperField = pickFields(ctx, ['大写金额', '大写'], 1, { fill: false })[0]
+  const remarkField = pickFields(ctx, ['备注', '说明'], 1, { fill: false })[0]
+  const lines = [
+    amountField ? `${amountField.name}：￥${placeholder(amountField.name)}` : '合计金额：￥{{合计金额}}',
+  ]
+  if (upperField) lines.push(`${upperField.name}：${placeholder(upperField.name)}`)
+  if (remarkField) lines.push(`${remarkField.name}：${placeholder(remarkField.name)}`)
+  const els = [
+    rect(0, 0, 178, lines.length * 7 + 5, { fill: '#F8FAFF', borderColor: '#C7D6F5' }),
+    t(4, 2, 170, 7, lines[0], { fontSize: 11, bold: true, color: '#123B7A', align: 'right' }),
+  ]
+  lines.slice(1).forEach((text, i) => {
+    els.push(t(4, 9 + i * 7, 170, 6, text, { fontSize: 8.5, color: '#4B5563' }))
+  })
+  return els
+}
+
+function buildLogoModule(ctx) {
+  const logo = getBrandLogo(ctx?.logoKey)
+  return [
+    makeElement('image', { x: 0, y: 0, w: 36, h: 12, src: logo.src, fit: 'contain' }),
+    t(40, 3, 90, 6, logo.company || logo.name || '公司名称', { fontSize: 9, color: '#4B5563' }),
+  ]
+}
+
+function buildQrModule(ctx) {
+  const numField = pickFields(ctx, ['编号', '单号', '订单号', '合同号'], 1, { fill: false })[0]
+  const fieldName = numField ? numField.name : '单据编号'
+  return [
+    makeElement('qrcode', {
+      x: 0,
+      y: 0,
+      w: 24,
+      h: 24,
+      data: placeholder(fieldName),
+      style: { color: '#000000', margin: 1 },
+    }),
+    t(28, 4, 70, 7, `${fieldName}扫码查看`, { fontSize: 8.5, color: '#4B5563' }),
+    t(28, 11, 70, 6, placeholder(fieldName), { fontSize: 8, color: '#8A919F' }),
+  ]
+}
+
+function buildBarcodeModule(ctx) {
+  const numField = pickFields(ctx, ['编号', '单号', '订单号', '合同号', '条形码'], 1, { fill: false })[0]
+  const fieldName = numField ? numField.name : '单据编号'
+  return [
+    makeElement('barcode', { x: 0, y: 0, w: 60, h: 14, data: placeholder(fieldName) }),
+    t(0, 14.5, 60, 5, placeholder(fieldName), { fontSize: 8, align: 'center', color: '#4B5563' }),
+  ]
+}
+
+function buildImageSlot(ctx) {
+  const imgField = (ctx?.fields || []).find((f) => f && f.type === 'image')
+  if (imgField) {
+    return [
+      makeElement('image', {
+        x: 0,
+        y: 0,
+        w: 40,
+        h: 40,
+        field: imgField.name,
+        src: '',
+        fit: 'contain',
+        style: { radius: 1, borderWidth: 0.3, borderColor: '#D0D3D6' },
+      }),
+      t(0, 41, 40, 5, imgField.name, { fontSize: 8, align: 'center', color: '#6B7280' }),
+    ]
+  }
+  return [
+    rect(0, 0, 40, 40, { fill: '#FAFAFA', borderColor: '#9CA3AF', borderWidth: 0.3 }),
+    t(2, 17, 36, 6, '图片区域', { fontSize: 8.5, align: 'center', color: '#8A919F' }),
+  ]
+}
+
+function buildCompactRecordsTable(ctx) {
+  let items = pickFields(ctx, ['编号', '名称', '客户', '供应商', '日期', '金额', '状态', '负责人'], 6)
+  if (!items.length) items = ['名称', '类型', '状态', '负责人', '日期', '备注'].map((name) => ({ name }))
+  const widths = splitWidths(178, items.length)
+  return [
+    table(0, 0, 178, 60, {
+      mode: 'records',
+      field: '',
+      columns: items.map((f, i) => ({ field: f.name, label: f.name, width: widths[i] })),
+      showHeader: true,
+      showSeq: true,
+      seqLabel: '序号',
+      minRows: 6,
+      style: { ...TABLE_STYLE, fontSize: 8, padding: 1.2 },
+    }),
+  ]
+}
+
 export const MODULE_CATEGORIES = [
   {
     key: 'header',
@@ -339,11 +733,32 @@ export const MODULE_CATEGORIES = [
         build: buildCompanyHeader,
       },
       {
+        id: 'mod_compact_header',
+        name: '简洁抬头',
+        desc: 'Logo + 公司名称 + 分隔线，适合紧凑版面',
+        icon: 'page',
+        build: buildCompactHeader,
+      },
+      {
+        id: 'mod_bilingual_header',
+        name: '中英文抬头',
+        desc: 'Logo + 中英文公司名称 + 分隔线',
+        icon: 'template',
+        build: buildBilingualHeader,
+      },
+      {
         id: 'mod_doc_title',
         name: '单据标题',
         desc: '当前表名大标题 + 当前行编号/日期',
         icon: 'text',
         build: buildDocTitle,
+      },
+      {
+        id: 'mod_title_meta',
+        name: '标题信息栏',
+        desc: '居中大标题 + 编号/日期/部门等信息 + 强调线',
+        icon: 'text',
+        build: buildTitleMeta,
       },
     ],
   },
@@ -360,6 +775,27 @@ export const MODULE_CATEGORIES = [
         build: buildBasicInfo,
       },
       {
+        id: 'mod_info_3col',
+        name: '三列信息格',
+        desc: '自动选取当前行最多 9 个字段，三列紧凑排布',
+        icon: 'table',
+        build: buildInfo3Col,
+      },
+      {
+        id: 'mod_single_info',
+        name: '单列信息栏',
+        desc: '自动选取当前行 6 个字段，逐行键值排布',
+        icon: 'table',
+        build: buildSingleInfo,
+      },
+      {
+        id: 'mod_date_code_bar',
+        name: '编号日期条',
+        desc: '横向展示编号、日期、制单、部门等关键信息',
+        icon: 'text',
+        build: buildDateCodeBar,
+      },
+      {
         id: 'mod_party_info',
         name: '往来单位信息',
         desc: '自动匹配客户/供应商/联系人/地址字段',
@@ -373,6 +809,20 @@ export const MODULE_CATEGORIES = [
         icon: 'library',
         build: buildBankInfo,
       },
+      {
+        id: 'mod_shipping_info',
+        name: '收货物流信息',
+        desc: '自动匹配收货人/电话/地址/物流单号字段',
+        icon: 'template',
+        build: buildShippingInfo,
+      },
+      {
+        id: 'mod_project_info',
+        name: '项目信息栏',
+        desc: '自动匹配项目名称/编号/负责人/周期字段',
+        icon: 'template',
+        build: buildProjectInfo,
+      },
     ],
   },
   {
@@ -383,9 +833,30 @@ export const MODULE_CATEGORIES = [
       {
         id: 'mod_detail_table',
         name: '明细表格',
-        desc: '读取当前行明细数组，列头自动匹配',
+        desc: '读取当前行明细数组，列头自动匹配，带序号',
         icon: 'table',
         build: buildDetailTable,
+      },
+      {
+        id: 'mod_simple_detail_table',
+        name: '简洁明细表',
+        desc: '无序号、浅色表头、小字号，适合窄版面',
+        icon: 'table',
+        build: buildSimpleDetailTable,
+      },
+      {
+        id: 'mod_product_table',
+        name: '产品清单表',
+        desc: '优先匹配产品/品名/规格/型号/数量/单价/金额',
+        icon: 'table',
+        build: buildProductTable,
+      },
+      {
+        id: 'mod_fee_table',
+        name: '费用明细表',
+        desc: '优先匹配费用/项目/摘要/金额/税额/备注',
+        icon: 'table',
+        build: buildFeeTable,
       },
       {
         id: 'mod_records_table',
@@ -394,12 +865,19 @@ export const MODULE_CATEGORIES = [
         icon: 'table',
         build: buildRecordsTable,
       },
+      {
+        id: 'mod_compact_records_table',
+        name: '精简记录表',
+        desc: '小字号记录表，最多展示 6 列，适合一页多行',
+        icon: 'table',
+        build: buildCompactRecordsTable,
+      },
     ],
   },
   {
     key: 'summary',
     label: '汇总',
-    desc: '按当前行金额字段生成',
+    desc: '按当前行金额、数量字段生成',
     modules: [
       {
         id: 'mod_amount_summary',
@@ -414,6 +892,27 @@ export const MODULE_CATEGORIES = [
         desc: '自动匹配大写/小写金额字段',
         icon: 'text',
         build: buildAmountWords,
+      },
+      {
+        id: 'mod_summary_card',
+        name: '汇总卡片',
+        desc: '带边框的合计金额 + 大写金额 + 备注',
+        icon: 'sparkle',
+        build: buildSummaryCard,
+      },
+      {
+        id: 'mod_discount_tax',
+        name: '金额明细栏',
+        desc: '自动匹配不含税/税额/税率/价税合计/折扣',
+        icon: 'text',
+        build: buildDiscountTax,
+      },
+      {
+        id: 'mod_quantity_summary',
+        name: '数量统计栏',
+        desc: '自动匹配数量/件数/重量/箱数等统计字段',
+        icon: 'table',
+        build: buildQuantitySummary,
       },
     ],
   },
@@ -437,18 +936,103 @@ export const MODULE_CATEGORIES = [
         build: buildCustomerSign,
       },
       {
+        id: 'mod_signature_two',
+        name: '双方签字栏',
+        desc: '甲方（客户）与乙方（我方）双栏签字 + 日期',
+        icon: 'signature',
+        build: buildSignatureTwo,
+      },
+      {
+        id: 'mod_date_sign',
+        name: '经办签署栏',
+        desc: '自动匹配经办/制单/审核字段 + 签字 + 日期线',
+        icon: 'signature',
+        build: buildDateSign,
+      },
+      {
         id: 'mod_company_seal',
         name: '公司印章',
-        desc: '印章文字随当前行公司名或所选 Logo 变化',
+        desc: '使用已导入的电子印章图片，需先导入印章',
         icon: 'seal',
         build: buildCompanySeal,
+        requiresSeal: true,
+      },
+    ],
+  },
+  {
+    key: 'media',
+    label: '标识',
+    desc: 'Logo、二维码、条形码、图片',
+    modules: [
+      {
+        id: 'mod_logo',
+        name: '公司 Logo',
+        desc: '当前所选子公司 Logo + 公司名称',
+        icon: 'image',
+        build: buildLogoModule,
+      },
+      {
+        id: 'mod_qrcode',
+        name: '二维码',
+        desc: '自动绑定编号/单号字段，扫码可查',
+        icon: 'qrcode',
+        build: buildQrModule,
+      },
+      {
+        id: 'mod_barcode',
+        name: '条形码',
+        desc: '自动绑定编号/单号字段，Code128 条码',
+        icon: 'barcode',
+        build: buildBarcodeModule,
+      },
+      {
+        id: 'mod_image_slot',
+        name: '图片占位',
+        desc: '有图片字段时自动绑定，否则生成图片框',
+        icon: 'image',
+        build: buildImageSlot,
+      },
+    ],
+  },
+  {
+    key: 'note',
+    label: '备注条款',
+    desc: '备注框、注意事项、声明',
+    modules: [
+      {
+        id: 'mod_remark_box',
+        name: '备注框',
+        desc: '带边框的备注区，自动绑定备注/说明字段',
+        icon: 'text',
+        build: buildRemarkBox,
+      },
+      {
+        id: 'mod_notice',
+        name: '注意事项',
+        desc: '生成 4 条单据核对与保管注意事项',
+        icon: 'text',
+        build: buildNotice,
+      },
+      {
+        id: 'mod_terms',
+        name: '声明条款',
+        desc: '按当前表名生成单据效力声明',
+        icon: 'text',
+        build: buildTerms,
+      },
+      {
+        id: 'mod_terms_long',
+        name: '完整条款',
+        desc: '三条合同/单据通用条款，适合合同类模板',
+        icon: 'text',
+        build: buildTermsLong,
       },
     ],
   },
   {
     key: 'footer',
     label: '页脚',
-    desc: '备注、声明、页码',
+    desc: '备注、联系方式、页码',
     modules: [
       {
         id: 'mod_footer_note',
@@ -458,11 +1042,11 @@ export const MODULE_CATEGORIES = [
         build: buildFooterNote,
       },
       {
-        id: 'mod_terms',
-        name: '声明条款',
-        desc: '按当前表名生成单据效力声明',
-        icon: 'text',
-        build: buildTerms,
+        id: 'mod_contact_footer',
+        name: '联系方式页脚',
+        desc: '自动匹配地址/电话/邮箱/网址字段',
+        icon: 'page',
+        build: buildContactFooter,
       },
       {
         id: 'mod_page_number',

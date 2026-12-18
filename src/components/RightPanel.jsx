@@ -86,6 +86,8 @@ export default function RightPanel({
   onSpacingChange,
   onFontScale,
   onLineHeightChange,
+  sealImage,
+  onImportSeal,
 }) {
   const fileRef = useRef(null)
 
@@ -681,32 +683,20 @@ export default function RightPanel({
 
         {el.type === 'seal' && (
           <Section title="印章">
-            <Row label="印章文字">
-              <input
-                className="text-input"
-                value={el.text || ''}
-                placeholder="公司名称"
-                onChange={(e) => update({ text: e.target.value })}
-              />
+            <Row label="印章图片">
+              <div className="seal-pick-row">
+                {sealImage ? (
+                  <img className="seal-thumb" src={sealImage} alt="印章预览" />
+                ) : (
+                  <span className="seal-empty">未导入印章</span>
+                )}
+                <button type="button" className="btn btn-ghost btn-sm" onClick={onImportSeal}>
+                  {sealImage ? '更换印章' : '导入印章'}
+                </button>
+              </div>
             </Row>
-            <Row label="副文字">
-              <input
-                className="text-input"
-                value={el.sub || ''}
-                placeholder="合同专用章"
-                onChange={(e) => update({ sub: e.target.value })}
-              />
-            </Row>
-            <div className="grid2">
-              <Row label="字号">
-                <NumInput value={st.fontSize} step={0.5} min={4} max={30} suffix="pt" onChange={(v) => updateStyle({ fontSize: v })} />
-              </Row>
-              <Row label="旋转">
-                <NumInput value={st.rotate ?? -12} step={1} min={-180} max={180} suffix="°" onChange={(v) => updateStyle({ rotate: v })} />
-              </Row>
-            </div>
-            <Row label="颜色">
-              <ColorInput value={st.color} onChange={(v) => updateStyle({ color: v || '#D93025' })} />
+            <Row label="旋转">
+              <NumInput value={st.rotate ?? 0} step={1} min={-180} max={180} suffix="°" onChange={(v) => updateStyle({ rotate: v })} />
             </Row>
           </Section>
         )}

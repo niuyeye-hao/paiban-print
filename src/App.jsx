@@ -124,14 +124,14 @@ function loadInitialDoc() {
           ? migrated.activeId
           : migrated.templates[0].id
         const logoKey = getBrandLogo(migrated.logoKey) ? migrated.logoKey : DEFAULT_LOGO_KEY
-        return { templates: migrated.templates, activeId, logoKey }
+        return { templates: migrated.templates, activeId, logoKey, sealImage: parsed.sealImage || '' }
       }
     }
   } catch (e) {
     // ignore broken cache
   }
   const templates = builtinTemplates()
-  return { templates, activeId: templates[0].id, logoKey: DEFAULT_LOGO_KEY }
+  return { templates, activeId: templates[0].id, logoKey: DEFAULT_LOGO_KEY, sealImage: '' }
 }
 
 function useDocHistory(initial) {
@@ -221,6 +221,9 @@ export default function App() {
   const [leftCollapsed, setLeftCollapsed] = useState(false)
   const viewportRef = useRef(null)
   const toastTimer = useRef(null)
+  const sealInputRef = useRef(null)
+  const sealImageRef = useRef(doc.sealImage || '')
+  const sealPendingRef = useRef(null)
   const recordsRef = useRef(data.records)
   recordsRef.current = data.records
   const selectedIdsRef = useRef(selectedIds)
@@ -252,12 +255,13 @@ export default function App() {
           templates,
           activeId: doc.activeId,
           logoKey: doc.logoKey || DEFAULT_LOGO_KEY,
+          sealImage: doc.sealImage || '',
         }),
       )
     } catch (e) {
       // 存储空间不足时忽略
     }
-  }, [templates, doc.activeId, doc.logoKey])
+  }, [templates, doc.activeId, doc.logoKey, doc.sealImage])
 
   const applyFeishuResult = useCallback((res, opts = {}) => {
     const { keepSelection = false, selectedRecordId = null } = opts
@@ -487,6 +491,48 @@ export default function App() {
     [history, doc.logoKey, toast],
   )
 
+  useEffect(() => {
+    sealImageRef.current = doc.sealImage || ''
+  }, [doc.sealImage])
+
+  const pickSeal = useCallback((after) => {
+    sealPendingRef.current = typeof after === 'function' ? after : null
+    sealInputRef.current?.click()
+  }, [])
+
+  const onSealFileChange = useCallback(
+    (e) => {
+      const file = e.target.files?.[0]
+      e.target.value = ''
+      if (!file) return
+      if (!file.type.startsWith('image/')) {
+        toast('请选择 PNG / JPG 等图片格式的印章文件')
+        return
+      }
+      if (file.size > 2 * 1024 * 1024) {
+        toast('印章图片请控制在 2MB 以内')
+        return
+      }
+      const reader = new FileReader()
+      reader.onload = () => {
+        const dataUrl = String(reader.result || '')
+        if (!dataUrl) {
+          toast('读取印章图片失败')
+          return
+        }
+        sealImageRef.current = dataUrl
+        history.update((d) => ({ ...d, sealImage: dataUrl }))
+        toast('印章已导入')
+        const pending = sealPendingRef.current
+        sealPendingRef.current = null
+        if (pending) setTimeout(() => pending(), 0)
+      }
+      reader.onerror = () => toast('读取印章图片失败')
+      reader.readAsDataURL(file)
+    },
+    [history, toast],
+  )
+
   // 切换模板后自动适配缩放
   const fitZoom = useCallback(() => {
     const vp = viewportRef.current
@@ -568,21 +614,36 @@ export default function App() {
 
   const addElement = useCallback(
     (type) => {
+      if (type === 'seal' && !sealImageRef.current) {
+        toast('请先导入印章图片，再添加印章')
+        pickSeal(() => {
+          const el = makeElement('seal')
+          addElementWith(el)
+          toast('印章已导入并添加，可拖动调整位置')
+        })
+        return
+      }
       const el = makeElement(type)
       if (type === 'table') el.w = Math.min(el.w, activeTemplate.page.width - 24)
       addElementWith(el)
     },
-    [activeTemplate, addElementWith],
+    [activeTemplate, addElementWith, pickSeal, toast],
   )
 
   const insertModule = useCallback(
-    (mod) => {
+    (mod, opts = {}) => {
+      if (mod?.id === 'mod_company_seal' && !sealImageRef.current && !opts.skipSealCheck) {
+        toast('印章需先导入印章图片才能使用')
+        pickSeal(() => insertModule(mod, { skipSealCheck: true }))
+        return
+      }
       const page = activeTemplate.page
       const ctx = {
         fields: data.fields || [],
         record: currentRecord,
         tableName: data.tableName || '',
         logoKey: doc.logoKey || DEFAULT_LOGO_KEY,
+        sealImage: sealImageRef.current || doc.sealImage || '',
       }
       const rawEls = buildModuleElements(mod, ctx)
       const bounds = getModuleBounds(rawEls)
@@ -615,9 +676,9 @@ export default function App() {
         setLeftOpen(false)
         setRightOpen(false)
       }
-      toast(`点击页面选择「${mod.name}」的放置位置，Esc 取消`)
+      toast(`已预置「${mod.name}」推荐位置，移动自动吸附对齐，点击放置，Esc 取消`)
     },
-    [activeTemplate, data.fields, data.tableName, currentRecord, doc.logoKey, isNarrow, toast],
+    [activeTemplate, data.fields, data.tableName, currentRecord, doc.logoKey, isNarrow, pickSeal, toast],
   )
 
   const placeModuleAt = useCallback(
@@ -1141,8 +1202,11 @@ export default function App() {
   }, [records, selectedIds, currentRecord, printScope])
 
   const pages = useMemo(
-    () => (activeTemplate ? getRenderPages(activeTemplate, previewRecords, records) : []),
-    [activeTemplate, previewRecords, records],
+    () =>
+      activeTemplate
+        ? getRenderPages(activeTemplate, previewRecords, records, doc.sealImage || '')
+        : [],
+    [activeTemplate, previewRecords, records, doc.sealImage],
   )
 
   const handlePrint = useCallback(() => {
@@ -1219,7 +1283,12 @@ export default function App() {
 
   if (!activeTemplate) return null
 
-  const designCtx = { allRecords: records, recordCount: records.length, index: safeIndex }
+  const designCtx = {
+    allRecords: records,
+    recordCount: records.length,
+    index: safeIndex,
+    sealImage: doc.sealImage || '',
+  }
   const noRecords = records.length === 0
 
   const previewFit = useMemo(() => {
@@ -1329,11 +1398,14 @@ export default function App() {
               else setLeftCollapsed(true)
             }}
             logoKey={doc.logoKey || DEFAULT_LOGO_KEY}
+            hasSeal={!!doc.sealImage}
+            onImportSeal={() => pickSeal()}
             moduleCtx={{
               fields: data.fields || [],
               record: currentRecord,
               tableName: data.tableName || '',
               logoKey: doc.logoKey || DEFAULT_LOGO_KEY,
+              sealImage: doc.sealImage || '',
             }}
             />
           </div>
@@ -1441,6 +1513,8 @@ export default function App() {
                   onSpacingChange={handleSpacingChange}
                   onFontScale={handleFontScale}
                   onLineHeightChange={handleLineHeightChange}
+                  sealImage={doc.sealImage || ''}
+                  onImportSeal={() => pickSeal()}
                 />
               </div>
             </>
@@ -1624,6 +1698,14 @@ export default function App() {
 
       <PrintRoot template={activeTemplate} pages={pages} />
 
+      <input
+        ref={sealInputRef}
+        type="file"
+        accept="image/*"
+        style={{ display: 'none' }}
+        onChange={onSealFileChange}
+      />
+
       {templateModalOpen && (
         <TemplateModal
           onClose={() => setTemplateModalOpen(false)}
@@ -1640,6 +1722,7 @@ export default function App() {
           onGenerateViewTemplate={generateViewTemplate}
           onToast={toast}
           logoKey={doc.logoKey || DEFAULT_LOGO_KEY}
+          sealImage={doc.sealImage || ''}
         />
       )}
 

@@ -3898,3 +3898,169 @@ button {
     width: min(236px, calc(100vw - 24px));
   }
 }
+
+/* ===== 模块分类与数量 ===== */
+.module-total {
+  margin-left: auto;
+  font-size: 10.5px;
+  font-weight: 500;
+  color: #3370ff;
+  background: #eaf1ff;
+  padding: 1px 6px;
+  border-radius: 999px;
+}
+
+.module-cats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin: 0 0 10px;
+}
+
+.module-cat-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border: 1px solid #e5e6eb;
+  border-radius: 999px;
+  background: #fff;
+  color: #4e5969;
+  font-size: 11px;
+  line-height: 1.4;
+  cursor: pointer;
+}
+
+.module-cat-btn:hover {
+  border-color: #3370ff;
+  color: #3370ff;
+}
+
+.module-cat-btn.active {
+  background: #3370ff;
+  border-color: #3370ff;
+  color: #fff;
+}
+
+.module-cat-count {
+  font-size: 9.5px;
+  opacity: 0.75;
+}
+
+.module-cat-head {
+  margin-top: 2px;
+}
+
+.module-cat-num {
+  margin-left: 5px;
+  font-size: 10px;
+  font-weight: 500;
+  color: #8a919f;
+}
+
+.module-card.needs-seal {
+  border-style: dashed;
+}
+
+.module-need-seal {
+  color: #d97706;
+}
+
+/* ===== 印章导入 ===== */
+.seal-import-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 10px;
+  padding: 9px 10px;
+  border: 1px solid #f0d9c8;
+  border-radius: 8px;
+  background: #fff9f5;
+}
+
+.seal-import-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.seal-import-title {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #1f2329;
+}
+
+.seal-import-desc {
+  margin-top: 2px;
+  font-size: 10.5px;
+  line-height: 1.4;
+  color: #8a919f;
+}
+
+.seal-pick-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.seal-thumb {
+  width: 38px;
+  height: 38px;
+  object-fit: contain;
+  border: 1px solid #e5e6eb;
+  border-radius: 6px;
+  background: #fff;
+  padding: 2px;
+}
+
+.seal-empty {
+  font-size: 11px;
+  color: #8a919f;
+}
+
+/* ===== 模块放置吸附与预置 ===== */
+.snap-guide {
+  position: absolute;
+  z-index: 1;
+  pointer-events: none;
+  background: #3370ff;
+  opacity: 0.75;
+}
+
+.snap-guide-v {
+  top: 0;
+  bottom: 0;
+  width: 0.25mm;
+  transform: translateX(-50%);
+}
+
+.snap-guide-h {
+  left: 0;
+  right: 0;
+  height: 0.25mm;
+  transform: translateY(-50%);
+}
+
+.placing-ghost.is-snapped {
+  outline-style: solid;
+  outline-color: #245bdb;
+  opacity: 0.92;
+  box-shadow: 0 0 0 1.2mm rgba(51, 112, 255, 0.14);
+}
+
+.placing-ghost.is-preset {
+  animation: placingPop 0.18s ease-out;
+}
+
+@keyframes placingPop {
+  from {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}

@@ -28,15 +28,83 @@ export default function CanvasPage({
 }) {
   const pageRef = useRef(null)
   const [guides, setGuides] = useState({ v: false, h: false })
-  const [ghost, setGhost] = useState({ x: 0, y: 0 })
+  const [ghost, setGhost] = useState({ x: 0, y: 0, snapV: null, snapH: null, preset: false })
   const page = template.page
+
+  function recommendGhost() {
+    if (!placing) return { x: 0, y: 0, snapV: null, snapH: null, preset: false }
+    const w = placing.w
+    const h = placing.h
+    const maxX = Math.max(0, page.width - w)
+    const maxY = Math.max(0, page.height - h)
+    const els = template.elements || []
+    if (!els.length) {
+      const x = clamp(round((page.width - w) / 2, 0.5), 0, maxX)
+      const y = clamp(round(Math.min(28, (page.height - h) / 2), 0.5), 0, maxY)
+      return { x, y, snapV: round(page.width / 2, 0.5), snapH: null, preset: true }
+    }
+    let minX = Infinity
+    let contentMaxY = -Infinity
+    els.forEach((el) => {
+      minX = Math.min(minX, el.x)
+      contentMaxY = Math.max(contentMaxY, el.y + el.h)
+    })
+    let x = minX
+    if (!Number.isFinite(x) || x + w > page.width - 8) x = (page.width - w) / 2
+    let y = contentMaxY + 4
+    if (y + h > page.height - 8) {
+      y = Math.max(8, page.height - h - 10)
+      x = (page.width - w) / 2
+    }
+    x = clamp(round(x, 0.5), 0, maxX)
+    y = clamp(round(y, 0.5), 0, maxY)
+    return { x, y, snapV: x, snapH: y, preset: true }
+  }
+
+  function snapGhost(rawX, rawY) {
+    if (!placing) return ghost
+    const w = placing.w
+    const h = placing.h
+    const maxX = Math.max(0, page.width - w)
+    const maxY = Math.max(0, page.height - h)
+    const threshold = 1.8
+    let x = clamp(rawX, 0, maxX)
+    let y = clamp(rawY, 0, maxY)
+    const vTargets = [0, maxX, maxX / 2, 16, page.width - 16 - w]
+    const hTargets = [0, maxY, maxY / 2, 10, page.height - 10 - h]
+    ;(template.elements || []).forEach((el) => {
+      vTargets.push(el.x, el.x + el.w - w, el.x + el.w / 2 - w / 2, el.x + el.w, el.x - w)
+      hTargets.push(el.y, el.y + el.h - h, el.y + el.h / 2 - h / 2, el.y + el.h + 4, el.y - h - 4)
+    })
+    let snapV = null
+    let bestV = threshold + 0.001
+    vTargets.forEach((t) => {
+      if (t < -0.01 || t > maxX + 0.01) return
+      const d = Math.abs(x - t)
+      if (d <= threshold && d < bestV) {
+        bestV = d
+        snapV = clamp(t, 0, maxX)
+      }
+    })
+    if (snapV !== null) x = snapV
+    let snapH = null
+    let bestH = threshold + 0.001
+    hTargets.forEach((t) => {
+      if (t < -0.01 || t > maxY + 0.01) return
+      const d = Math.abs(y - t)
+      if (d <= threshold && d < bestH) {
+        bestH = d
+        snapH = clamp(t, 0, maxY)
+      }
+    })
+    if (snapH !== null) y = snapH
+    return { x: round(x, 0.5), y: round(y, 0.5), snapV, snapH, preset: false }
+  }
 
   useEffect(() => {
     if (!placing) return
-    setGhost({
-      x: Math.max(0, (page.width - placing.w) / 2),
-      y: Math.max(0, (page.height - placing.h) / 2),
-    })
+    setGhost(recommendGhost())
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [placing, page.width, page.height])
 
   useEffect(() => {
@@ -183,12 +251,9 @@ export default function CanvasPage({
   }
 
   const ghostAt = (e) => {
-    if (!placing) return { x: 0, y: 0 }
+    if (!placing) return ghost
     const p = toMm(e)
-    return {
-      x: clamp(p.x - placing.w / 2, 0, Math.max(0, page.width - placing.w)),
-      y: clamp(p.y - placing.h / 2, 0, Math.max(0, page.height - placing.h)),
-    }
+    return snapGhost(p.x - placing.w / 2, p.y - placing.h / 2)
   }
 
   const selectedEl = template.elements?.find((el) => el.id === selectedId)
@@ -287,13 +352,18 @@ export default function CanvasPage({
         <div
           className="module-placement-layer"
           onPointerMove={(e) => setGhost(ghostAt(e))}
-          onClick={(e) => {
-            const pos = ghostAt(e)
-            onPlaceModule?.(pos.x, pos.y)
-          }}
+          onClick={() => onPlaceModule?.(ghost.x, ghost.y)}
         >
+          {ghost.snapV !== null && (
+            <div className="snap-guide snap-guide-v" style={{ left: `${ghost.snapV}mm` }} />
+          )}
+          {ghost.snapH !== null && (
+            <div className="snap-guide snap-guide-h" style={{ top: `${ghost.snapH}mm` }} />
+          )}
           <div
-            className="placing-ghost"
+            className={`placing-ghost ${ghost.snapV !== null || ghost.snapH !== null ? 'is-snapped' : ''} ${
+              ghost.preset ? 'is-preset' : ''
+            }`}
             style={{
               left: `${ghost.x}mm`,
               top: `${ghost.y}mm`,
@@ -321,7 +391,13 @@ export default function CanvasPage({
             onPointerDown={(e) => e.stopPropagation()}
             onClick={(e) => e.stopPropagation()}
           >
-            <span>点击页面放置「{placing.mod.name}」</span>
+            <span>
+              {ghost.preset
+                ? `已预置「${placing.mod.name}」推荐位置 · 移动自动吸附`
+                : ghost.snapV !== null || ghost.snapH !== null
+                  ? `已吸附对齐「${placing.mod.name}」 · 点击放置`
+                  : `点击页面放置「${placing.mod.name}」`}
+            </span>
             <button type="button" onClick={onCancelPlacing}>
               取消 (Esc)
             </button>

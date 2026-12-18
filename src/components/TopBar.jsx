@@ -26,6 +26,7 @@ export default function TopBar({
   logoKey,
   onChangeLogo,
   onOpenTemplates,
+  onAdaptTemplate,
 }) {
   const current = records[currentIndex] || records[0]
   return (
@@ -70,6 +71,14 @@ export default function TopBar({
         >
           <Icon name="template" size={14} />
           模板
+        </button>
+        <button
+          className="btn btn-ghost tb-template-btn tb-adapt-btn"
+          onClick={onAdaptTemplate}
+          title="按当前多维表格的字段结构自动适配当前模板"
+        >
+          <Icon name="sparkle" size={14} />
+          适配当前表
         </button>
         <div className="tb-divider" />
         {records.length > 0 && (

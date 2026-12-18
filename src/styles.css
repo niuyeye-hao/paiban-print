@@ -3667,3 +3667,54 @@ button {
   white-space: nowrap;
   flex-shrink: 0;
 }
+
+/* ===== 按当前表适配模板 ===== */
+.sb-hint-btn {
+  margin-left: auto;
+  flex-shrink: 0;
+  border: 1px solid #3370ff;
+  background: #3370ff;
+  color: #fff;
+  border-radius: 6px;
+  padding: 2px 7px;
+  font-size: 10.5px;
+  line-height: 1.5;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.sb-hint-btn:hover {
+  background: #245bdb;
+}
+
+.tb-adapt-btn {
+  color: #245bdb;
+  border-color: #d6e4ff;
+  background: #f0f5ff;
+}
+
+.tb-adapt-btn:hover {
+  background: #e1ecff;
+}
+
+@media (max-width: 860px) {
+  .tb-center {
+    flex-wrap: wrap;
+    row-gap: 6px;
+  }
+}
+
+.sb-adapt-btn {
+  color: #245bdb;
+  border-color: #d6e4ff;
+  background: #f0f5ff;
+}
+
+.sb-adapt-btn:hover {
+  background: #e1ecff;
+}
+
+.sb-tpl-actions {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}

@@ -33,6 +33,7 @@ export default function SidebarView({
   missingFields,
   onOpenDrawer,
   onOpenTemplates,
+  onAdaptTemplate,
   onEdit,
   onPrint,
   onDownload,
@@ -187,6 +188,16 @@ export default function SidebarView({
               <Icon name="edit" size={12} />
               编辑模板
             </button>
+            {onAdaptTemplate && (
+              <button
+                className="sb-mini-btn sb-adapt-btn"
+                onClick={onAdaptTemplate}
+                title="按当前多维表格的字段结构自动适配当前模板"
+              >
+                <Icon name="sparkle" size={12} />
+                适配
+              </button>
+            )}
           </div>
         </div>
 
@@ -241,6 +252,11 @@ export default function SidebarView({
                 ? `模板有 ${missingFields.length} 个字段未匹配，可点「编辑模板」重新绑定`
                 : '在表格里点一下任意一行即可切换记录'}
             </span>
+            {missingFields.length > 0 && onAdaptTemplate && (
+              <button className="sb-hint-btn" type="button" onClick={onAdaptTemplate}>
+                按当前表适配
+              </button>
+            )}
           </div>
         )}
 

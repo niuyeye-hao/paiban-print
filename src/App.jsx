@@ -19,6 +19,7 @@ import {
 } from './data/brand.js'
 import { SCENARIO_CATEGORIES } from './lib/scenarioTemplates.js'
 import { buildModuleElements, getModuleBounds } from './lib/modules.js'
+import { adaptTemplateToData } from './lib/adaptTemplate.js'
 import { TEXT_STYLE, buildBlankTemplate, builtinTemplates, makeElement } from './lib/templates.js'
 import { clamp, downloadJson, round, uid } from './lib/utils.js'
 import { loadFeishuTable, watchFeishuEvents } from './lib/feishu.js'
@@ -968,6 +969,35 @@ export default function App() {
     toast(`已生成视图汇总模板「${tpl.name}」`)
   }, [data.fields, data.tableName, activeTemplate, history, toast])
 
+  const adaptActiveTemplate = useCallback(() => {
+    if (!activeTemplate) return
+    const logo = getBrandLogo(doc.logoKey || DEFAULT_LOGO_KEY)
+    const res = adaptTemplateToData(activeTemplate, {
+      fields: data.fields || [],
+      records,
+      record: currentRecord,
+      source: data.source,
+      logoName: logo?.name || '公司名称',
+    })
+    const adapted = res.template
+    adapted.id = uid('tpl')
+    adapted.builtin = false
+    delete adapted.scenarioId
+    history.update((d) => ({
+      ...d,
+      templates: [...d.templates, adapted],
+      activeId: adapted.id,
+    }))
+    setSelectedElementId(null)
+    setPlacingModule(null)
+    setMode('preview')
+    toast(
+      `已按当前表结构生成「${adapted.name}」${
+        res.removed ? `，移除 ${res.removed} 处不匹配内容` : ''
+      }`,
+    )
+  }, [activeTemplate, data.fields, data.source, records, currentRecord, doc.logoKey, history, toast])
+
   const exportTemplate = useCallback(() => {
     if (!activeTemplate) return
     downloadJson(`${activeTemplate.name || '排版模板'}.json`, activeTemplate)
@@ -1136,6 +1166,7 @@ export default function App() {
             logoKey={doc.logoKey || DEFAULT_LOGO_KEY}
             onChangeLogo={changeBrandLogo}
             onOpenTemplates={() => setTemplateModalOpen(true)}
+            onAdaptTemplate={adaptActiveTemplate}
           />
         )}
 
@@ -1307,6 +1338,7 @@ export default function App() {
                 setRightOpen(false)
               }}
               onOpenTemplates={() => setTemplateModalOpen(true)}
+              onAdaptTemplate={adaptActiveTemplate}
               onEdit={() => {
                 setMode('design')
                 setSelectedElementId(null)
@@ -1345,6 +1377,14 @@ export default function App() {
                 </div>
                 <div className="preview-toolbar-right">
                   <span className="preview-tip">提示：点击单据上的虚线签名区手写签名；打印对话框中选择「另存为 PDF」即可导出</span>
+                  <button
+                    className="btn btn-ghost tb-adapt-btn"
+                    onClick={adaptActiveTemplate}
+                    title="按当前多维表格的字段结构自动适配当前模板"
+                  >
+                    <Icon name="sparkle" size={14} />
+                    适配当前表
+                  </button>
                   <button className="btn btn-primary" onClick={handlePrint}>
                     <Icon name="print" size={15} />
                     打印 / 导出 PDF
@@ -1359,6 +1399,13 @@ export default function App() {
                       当前模板有 {missingFields.length} 个字段不在本数据表中：{missingFields.slice(0, 4).join('、')}
                       {missingFields.length > 4 ? ' 等' : ''}。可点「编辑」重新插入字段，或换一个模板。
                     </span>
+                    <button
+                      className="btn btn-sm btn-primary"
+                      onClick={adaptActiveTemplate}
+                    >
+                      <Icon name="sparkle" size={13} />
+                      按当前表适配
+                    </button>
                     <button
                       className="btn btn-sm"
                       onClick={() => {

@@ -52,7 +52,6 @@ function buildPurchaseOrder() {
   const A = '#123B7A'
   const elements = [
     makeElement('image', { x: 16, y: 12.5, w: 30, h: 11.2, src: HANS_LASER_LOGO, fit: 'contain' }),
-    text(50, 11, 120, 8, '大族激光科技产业集团股份有限公司', { fontSize: 12, bold: true, color: A }),
     text(50, 20, 120, 5, '采购部 · PURCHASE ORDER', { fontSize: 7, color: '#6B7280', letterSpacing: 0.5 }),
     text(16, 34, 178, 12, '采 购 订 单', { fontSize: 21, bold: true, align: 'center', letterSpacing: 4, color: A }),
     text(16, 50, 96, 6, '采购单号：{{采购单号}}', { fontSize: 9.5 }),
@@ -113,7 +112,6 @@ function buildStockOut() {
   const A = '#123B7A'
   const elements = [
     makeElement('image', { x: 16, y: 12.5, w: 30, h: 11.2, src: HANS_LASER_LOGO, fit: 'contain' }),
-    text(50, 11, 120, 9, '大族激光科技产业集团股份有限公司', { fontSize: 12, bold: true, color: A }),
     text(50, 21, 120, 5, '仓储部 · MATERIAL ISSUE', { fontSize: 7.5, color: '#6B7280', letterSpacing: 0.6 }),
     makeElement('qrcode', { x: 170, y: 11, w: 24, h: 24, data: '{{出库单号}}' }),
     text(16, 36, 178, 11, '材 料 出 库 单', { fontSize: 21, bold: true, align: 'center', letterSpacing: 4, color: A }),
@@ -168,7 +166,6 @@ function buildStocktake() {
   const A = '#123B7A'
   const elements = [
     makeElement('image', { x: 16, y: 6.5, w: 22, h: 8.2, src: HANS_LASER_LOGO, fit: 'contain' }),
-    text(42, 6.5, 140, 5, '大族激光科技产业集团股份有限公司', { fontSize: 8, bold: true, color: A }),
     text(16, 17, 265, 13, '库 存 盘 点 表', { fontSize: 21, bold: true, align: 'center', letterSpacing: 4, color: A }),
     text(16, 32, 120, 6, '盘点日期：{{__today}}', { fontSize: 9, color: '#6B7280' }),
     text(161, 32, 120, 6, '共 {{__count}} 条记录', { fontSize: 9, color: '#6B7280', align: 'right' }),
@@ -224,7 +221,6 @@ function buildExpense() {
   const A = '#0F6B5C'
   const elements = [
     makeElement('image', { x: 16, y: 12.5, w: 30, h: 11.2, src: HANS_LASER_LOGO, fit: 'contain' }),
-    text(50, 11, 120, 8, '大族激光科技产业集团股份有限公司', { fontSize: 12, bold: true, color: A }),
     text(50, 20, 120, 5, '财务部 · EXPENSE REIMBURSEMENT', { fontSize: 7, color: '#6B7280', letterSpacing: 0.5 }),
     makeElement('qrcode', { x: 170, y: 11, w: 24, h: 24, data: '{{报销单号}}' }),
     text(16, 35, 178, 12, '费 用 报 销 单', { fontSize: 21, bold: true, align: 'center', letterSpacing: 4, color: A }),
@@ -289,7 +285,6 @@ function buildPayment() {
   const elements = [
     text(16, 14, 178, 15, '付 款 申 请 单', { fontSize: 19, bold: true, color: '#FFFFFF', align: 'center', valign: 'middle', bg: A, radius: 1, letterSpacing: 3 }),
     makeElement('image', { x: 16, y: 33.5, w: 26, h: 9.7, src: HANS_LASER_LOGO, fit: 'contain' }),
-    text(46, 34, 100, 6, '大族激光科技产业集团股份有限公司', { fontSize: 11, bold: true, color: A }),
     text(124, 34, 70, 6, '付款单号：{{付款单号}}', { fontSize: 9, align: 'right' }),
     line(16, 43.5, 178, 1, A, 0.35),
     cell(16, 48, 89, 11, '申请部门：{{申请部门}}'),
@@ -319,7 +314,7 @@ function buildPayment() {
     text(16, 246, 178, 6, '申请人：{{申请人}}          出纳：                付款日期：', { fontSize: 9 }),
     makeElement('barcode', { x: 16, y: 262, w: 46, h: 14, data: '{{付款单号}}', style: { format: 'CODE128', showText: true, color: '#111827' } }),
     makeElement('qrcode', { x: 170, y: 258, w: 24, h: 24, data: '{{付款单号}}' }),
-    text(66, 270, 100, 5, '大族激光科技产业集团股份有限公司 · {{__today}}', { fontSize: 7.5, color: '#6B7280' }),
+    text(66, 270, 100, 5, '{{__today}}', { fontSize: 7.5, color: '#6B7280' }),
     text(16, 284, 178, 5, '第 {{__index}} / {{__count}} 页', { fontSize: 7.5, color: '#9CA3AF', align: 'right' }),
   ]
   return {
@@ -338,7 +333,6 @@ function buildExpenseSummary() {
   const A = '#0F6B5C'
   const elements = [
     makeElement('image', { x: 16, y: 6, w: 22, h: 8.2, src: HANS_LASER_LOGO, fit: 'contain' }),
-    text(42, 6, 140, 5, '大族激光科技产业集团股份有限公司', { fontSize: 8, bold: true, color: A }),
     text(16, 14, 265, 13, '费 用 报 销 汇 总 表', { fontSize: 20, bold: true, align: 'center', letterSpacing: 4, color: A }),
     text(16, 30, 120, 6, '统计日期：{{__today}}', { fontSize: 9, color: '#6B7280' }),
     text(161, 30, 120, 6, '共 {{__count}} 条记录', { fontSize: 9, color: '#6B7280', align: 'right' }),
@@ -394,7 +388,6 @@ function buildApplicationForm() {
   const A = '#5A3FC0'
   const elements = [
     makeElement('image', { x: 16, y: 11, w: 26, h: 9.7, src: HANS_LASER_LOGO, fit: 'contain' }),
-    text(46, 12, 100, 7, '大族激光科技产业集团股份有限公司', { fontSize: 11, bold: true, color: A }),
     text(46, 20, 100, 5, '人力资源部 · 应聘人员登记表', { fontSize: 7.5, color: '#6B7280' }),
     text(130, 12, 64, 5, '填表日期：{{__today}}', { fontSize: 8, color: '#6B7280', align: 'right' }),
     text(16, 30, 178, 12, '应 聘 人 员 登 记 表', { fontSize: 20, bold: true, align: 'center', letterSpacing: 3, color: A }),
@@ -468,7 +461,6 @@ function buildOnboardingForm() {
   const elements = [
     text(16, 14, 178, 15, '员 工 入 职 登 记 表', { fontSize: 19, bold: true, color: '#FFFFFF', align: 'center', valign: 'middle', bg: A, radius: 1, letterSpacing: 3 }),
     makeElement('image', { x: 16, y: 33.5, w: 26, h: 9.7, src: HANS_LASER_LOGO, fit: 'contain' }),
-    text(46, 34, 100, 6, '大族激光科技产业集团股份有限公司', { fontSize: 11, bold: true, color: A }),
     text(124, 34, 70, 6, '工号：{{工号}}', { fontSize: 9, align: 'right' }),
     line(16, 43.5, 178, 1, A, 0.35),
     cell(16, 48, 74, 11, '姓名：{{姓名}}'),
@@ -507,7 +499,7 @@ function buildOnboardingForm() {
     line(140, 228, 50, 1, '#6B7280', 0.2),
     makeElement('barcode', { x: 16, y: 244, w: 46, h: 14, data: '{{工号}}', style: { format: 'CODE128', showText: true, color: '#111827' } }),
     makeElement('qrcode', { x: 170, y: 240, w: 24, h: 24, data: '{{工号}}' }),
-    text(66, 250, 100, 5, '大族激光科技产业集团股份有限公司 · 人力资源部', { fontSize: 7.5, color: '#6B7280' }),
+    text(66, 250, 100, 5, '人力资源部', { fontSize: 7.5, color: '#6B7280' }),
     text(16, 278, 178, 5, '第 {{__index}} / {{__count}} 页', { fontSize: 7.5, color: '#9CA3AF', align: 'right' }),
   ]
   return {
@@ -566,7 +558,7 @@ function buildPayslip() {
     })
 
   const elements = [
-    text(12, 10, 186, 11, '大族激光科技产业集团股份有限公司 · 工资条', { fontSize: 14, bold: true, color: '#FFFFFF', align: 'center', valign: 'middle', bg: A, radius: 1, letterSpacing: 2 }),
+    text(12, 10, 186, 11, '工资条', { fontSize: 14, bold: true, color: '#FFFFFF', align: 'center', valign: 'middle', bg: A, radius: 1, letterSpacing: 2 }),
     text(12, 25, 90, 5, '发放月份：{{发放月份}}', { fontSize: 8.5 }),
     text(108, 25, 90, 5, '工号：{{工号}}', { fontSize: 8.5, align: 'right' }),
     text(12, 32, 186, 8, '姓名：{{姓名}}          部门：{{部门}}          岗位：{{岗位}}', { fontSize: 9.5 }),
@@ -592,7 +584,7 @@ function buildPayslip() {
     makeElement('barcode', { x: 12, y: 100, w: 48, h: 14, data: '{{工号}}', style: { format: 'CODE128', showText: true, color: '#111827' } }),
     text(12, 118, 120, 5, '人力资源部：            日期：{{__today}}', { fontSize: 8.5 }),
     makeElement('image', { x: 12, y: 132, w: 20, h: 7.4, src: HANS_LASER_LOGO, fit: 'contain' }),
-    text(36, 133, 162, 5, '大族激光科技产业集团股份有限公司 · 薪酬保密 · 本工资条由「排版打印」生成', { fontSize: 7.5, color: '#9CA3AF', align: 'center' }),
+    text(36, 133, 162, 5, '薪酬保密 · 本工资条由「排版打印」生成', { fontSize: 7.5, color: '#9CA3AF', align: 'center' }),
     makeElement('qrcode', { x: 174, y: 96, w: 24, h: 24, data: '{{工号}}' }),
   ]
   return {
@@ -613,7 +605,6 @@ function buildRequisition() {
   const A = '#B45309'
   const elements = [
     makeElement('image', { x: 16, y: 12.5, w: 30, h: 11.2, src: HANS_LASER_LOGO, fit: 'contain' }),
-    text(50, 11, 120, 9, '大族激光科技产业集团股份有限公司', { fontSize: 12, bold: true, color: A }),
     text(50, 21, 120, 5, '行政部 · SUPPLIES REQUISITION', { fontSize: 7.5, color: '#6B7280', letterSpacing: 0.6 }),
     makeElement('qrcode', { x: 170, y: 11, w: 24, h: 24, data: '{{申领单号}}' }),
     text(16, 36, 178, 11, '物 品 申 领 单', { fontSize: 21, bold: true, align: 'center', letterSpacing: 4, color: A }),
@@ -682,7 +673,6 @@ function buildCertificate() {
     makeElement('text', { x: 12, y: 12, w: 273, h: 186, text: '', style: { ...T, borderWidth: 0.9, borderColor: A, radius: 2 } }),
     makeElement('text', { x: 17, y: 17, w: 263, h: 176, text: '', style: { ...T, borderWidth: 0.25, borderColor: '#D9A05B', radius: 1 } }),
     makeElement('image', { x: 28, y: 29, w: 32, h: 12, src: HANS_LASER_LOGO, fit: 'contain' }),
-    text(64, 27, 122, 7, '大族激光科技产业集团股份有限公司', { fontSize: 10.5, bold: true, color: A }),
     text(64, 35, 122, 5, "HAN'S LASER TECHNOLOGY INDUSTRY GROUP CO., LTD.", { fontSize: 5.6, color: '#9CA3AF', letterSpacing: 0.3 }),
     text(190, 27, 80, 5, '证书编号：{{证书编号}}', { fontSize: 8.5, align: 'right' }),
     text(30, 56, 237, 18, '培 训 结 业 证 书', { fontSize: 30, bold: true, align: 'center', letterSpacing: 8, color: A }),
@@ -711,7 +701,6 @@ function buildAttendance() {
   const A = '#B45309'
   const elements = [
     makeElement('image', { x: 16, y: 6.5, w: 22, h: 8.2, src: HANS_LASER_LOGO, fit: 'contain' }),
-    text(42, 6.5, 140, 5, '大族激光科技产业集团股份有限公司', { fontSize: 8, bold: true, color: A }),
     text(16, 17, 265, 13, '员 工 考 勤 统 计 表', { fontSize: 21, bold: true, align: 'center', letterSpacing: 4, color: A }),
     text(16, 32, 120, 6, '统计日期：{{__today}}', { fontSize: 9, color: '#6B7280' }),
     text(161, 32, 120, 6, '共 {{__count}} 条记录', { fontSize: 9, color: '#6B7280', align: 'right' }),
@@ -768,7 +757,6 @@ function buildFormDoc(cfg) {
   const A = cfg.accent || '#123B7A'
   const elements = [
     makeElement('image', { x: 16, y: 12.5, w: 30, h: 11.2, src: HANS_LASER_LOGO, fit: 'contain' }),
-    text(50, 11, 118, 8, '大族激光科技产业集团股份有限公司', { fontSize: 11.5, bold: true, color: A }),
     text(50, 20, 118, 5, cfg.subtitle || '', { fontSize: 7, color: '#6B7280', letterSpacing: 0.4 }),
   ]
   if (cfg.qrField) {
@@ -893,7 +881,6 @@ function buildSummaryDoc(cfg) {
   const A = cfg.accent || '#123B7A'
   const elements = [
     makeElement('image', { x: 16, y: 10, w: 26, h: 9.7, src: HANS_LASER_LOGO, fit: 'contain' }),
-    text(46, 10, 150, 7, '大族激光科技产业集团股份有限公司', { fontSize: 10.5, bold: true, color: A }),
     text(46, 18, 150, 5, cfg.subtitle || '', { fontSize: 6.8, color: '#6B7280', letterSpacing: 0.3 }),
     text(16, 31, 265, 12, cfg.title, { fontSize: 20, bold: true, align: 'center', letterSpacing: 4, color: A }),
     text(16, 45, 120, 6, '统计日期：{{__today}}', { fontSize: 9, color: '#6B7280' }),
@@ -932,7 +919,6 @@ function buildLabelDoc(cfg) {
   const A = cfg.accent || '#123B7A'
   const elements = [
     makeElement('image', { x: 5, y: 5, w: 22, h: 8.2, src: HANS_LASER_LOGO, fit: 'contain' }),
-    text(29, 5, 66, 5, cfg.brandText || '大族激光', { fontSize: 9, bold: true, color: A }),
     text(5, 17, 90, 9, '{{品名}}', { fontSize: 16, bold: true, color: '#1F2329' }),
     text(5, 28, 90, 5, '规格：{{规格}}', { fontSize: 8.5 }),
     text(5, 35, 90, 5, '物料编码：{{物料编码}}', { fontSize: 8.5 }),
@@ -1319,7 +1305,6 @@ const warehouseDocs = [
     category: 'warehouse',
     dataset: 'inventory',
     accent: WAREHOUSE_ACCENT,
-    labelNote: '大族激光 · 物料卡',
   }),
   buildLabelDoc({
     id: 'sc-product-cert',
@@ -1328,7 +1313,6 @@ const warehouseDocs = [
     category: 'warehouse',
     dataset: 'inventory',
     accent: WAREHOUSE_ACCENT,
-    labelNote: '大族激光 · 产品合格证',
   }),
   buildSummaryDoc({
     id: 'sc-stock-summary',

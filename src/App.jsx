@@ -15,7 +15,7 @@ import { clamp, downloadJson, round, uid } from './lib/utils.js'
 import { loadFeishuTable, watchFeishuEvents } from './lib/feishu.js'
 
 const STORAGE_KEY = 'paiban.print.templates.v1'
-const STORAGE_VERSION = 2
+const STORAGE_VERSION = 3
 const PX_PER_MM = 96 / 25.4
 
 function rid(rec) {

@@ -188,7 +188,6 @@ const line = (x, y, w, h, extra = {}) => makeElement('line', { x, y, w, h, ...ex
 function buildReceiptTemplate() {
   const elements = [
     makeElement('image', { x: 16, y: 12.5, w: 30, h: 11.2, src: HANS_LASER_LOGO, fit: 'contain' }),
-    t({ x: 50, y: 11, w: 120, h: 9, text: '大族激光科技产业集团股份有限公司', style: { ...TEXT_STYLE, fontSize: 15, bold: true, color: '#123B7A' } }),
     t({
       x: 50,
       y: 21,
@@ -296,7 +295,6 @@ function buildQuoteTemplate() {
       style: { ...TEXT_STYLE, fontSize: 20, bold: true, color: '#FFFFFF', align: 'center', valign: 'middle', bg: '#123B7A', radius: 1, letterSpacing: 4 },
     }),
     makeElement('image', { x: 16, y: 33.5, w: 26, h: 9.7, src: HANS_LASER_LOGO, fit: 'contain' }),
-    t({ x: 46, y: 34, w: 100, h: 6, text: '大族激光科技产业集团股份有限公司', style: { ...TEXT_STYLE, fontSize: 11, bold: true, color: '#123B7A' } }),
     t({ x: 120, y: 34, w: 74, h: 6, text: '报价单号：{{报价单号}}', style: { ...TEXT_STYLE, fontSize: 9, align: 'right' } }),
     line(16, 43.5, 178, 1, { style: { color: '#123B7A', thickness: 0.35, dashed: false } }),
     t({ x: 16, y: 48, w: 96, h: 7, text: '客户名称：{{客户名称}}', style: { ...TEXT_STYLE, fontSize: 9.5 } }),
@@ -352,7 +350,7 @@ function buildQuoteTemplate() {
     line(140, 246, 50, 1, { style: { color: '#6B7280', thickness: 0.2, dashed: false } }),
     makeElement('qrcode', { x: 16, y: 258, w: 24, h: 24, data: '{{报价单号}}' }),
     makeElement('barcode', { x: 46, y: 264, w: 44, h: 13, data: '{{报价单号}}', style: { format: 'CODE128', showText: true, color: '#111827' } }),
-    t({ x: 96, y: 268, w: 98, h: 6, text: '大族激光科技产业集团股份有限公司 · {{__today}}', style: { ...TEXT_STYLE, fontSize: 7.5, color: '#6B7280', align: 'right' } }),
+    t({ x: 96, y: 268, w: 98, h: 6, text: '{{__today}}', style: { ...TEXT_STYLE, fontSize: 7.5, color: '#6B7280', align: 'right' } }),
   ]
   return {
     id: 'tpl-quote',
@@ -370,7 +368,6 @@ function buildQuoteTemplate() {
 function buildSummaryTemplate() {
   const elements = [
     makeElement('image', { x: 16, y: 6.5, w: 22, h: 8.2, src: HANS_LASER_LOGO, fit: 'contain' }),
-    t({ x: 42, y: 6.5, w: 140, h: 5, text: '大族激光科技产业集团股份有限公司', style: { ...TEXT_STYLE, fontSize: 8, bold: true, color: '#123B7A' } }),
     t({ x: 16, y: 14, w: 265, h: 14, text: '入库明细汇总表', style: { ...TEXT_STYLE, fontSize: 22, bold: true, align: 'center', letterSpacing: 3, color: '#123B7A' } }),
     t({ x: 16, y: 31, w: 130, h: 6, text: '生成日期：{{__today}}', style: { ...TEXT_STYLE, fontSize: 9, color: '#6B7280' } }),
     t({ x: 151, y: 31, w: 130, h: 6, text: '共 {{__count}} 条记录', style: { ...TEXT_STYLE, fontSize: 9, color: '#6B7280', align: 'right' } }),

@@ -4064,3 +4064,61 @@ button {
     transform: scale(1);
   }
 }
+
+/* ===== 放置预览强化 ===== */
+.module-placement-layer {
+  background: rgba(51, 112, 255, 0.06);
+}
+
+.placing-ghost {
+  opacity: 0.92;
+  outline: 0.45mm dashed #3370ff;
+  outline-offset: 1.2mm;
+  background: rgba(51, 112, 255, 0.07);
+  box-shadow: 0 0 0 1mm rgba(51, 112, 255, 0.1);
+}
+
+.placing-ghost.is-snapped {
+  outline-style: solid;
+  outline-color: #245bdb;
+  box-shadow: 0 0 0 1.2mm rgba(51, 112, 255, 0.2);
+}
+
+.placing-tag {
+  position: absolute;
+  left: 1mm;
+  top: 1mm;
+  z-index: 3;
+  padding: 0.3mm 1.2mm;
+  border-radius: 1mm;
+  background: #3370ff;
+  color: #fff;
+  font-size: 7.5px;
+  line-height: 1.5;
+  white-space: nowrap;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.18);
+}
+
+.guide-line {
+  border: 0;
+  opacity: 0.95;
+}
+
+.guide-v {
+  border-left: 1.2px solid #f54a45;
+}
+
+.guide-h {
+  border-top: 1.2px solid #f54a45;
+}
+
+.snap-guide {
+  width: 0.4mm;
+  opacity: 0.9;
+  box-shadow: 0 0 0 0.4mm rgba(51, 112, 255, 0.16);
+}
+
+.snap-guide-h {
+  width: auto;
+  height: 0.4mm;
+}

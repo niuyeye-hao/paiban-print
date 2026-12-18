@@ -27,9 +27,72 @@ export default function CanvasPage({
   onCancelPlacing,
 }) {
   const pageRef = useRef(null)
-  const [guides, setGuides] = useState({ v: false, h: false })
+  const [guides, setGuides] = useState({ v: null, h: null })
   const [ghost, setGhost] = useState({ x: 0, y: 0, snapV: null, snapH: null, preset: false })
   const page = template.page
+
+  function snapBox(rawX, rawY, w, h, excludeIds = null, threshold = 1.8) {
+    const maxX = Math.max(0, page.width - w)
+    const maxY = Math.max(0, page.height - h)
+    let x = clamp(rawX, 0, maxX)
+    let y = clamp(rawY, 0, maxY)
+    const vCands = [
+      { pos: 0, line: 0 },
+      { pos: maxX, line: page.width },
+      { pos: maxX / 2, line: page.width / 2 },
+      { pos: 16, line: 16 },
+      { pos: page.width - 16 - w, line: page.width - 16 },
+    ]
+    const hCands = [
+      { pos: 0, line: 0 },
+      { pos: maxY, line: page.height },
+      { pos: maxY / 2, line: page.height / 2 },
+      { pos: 10, line: 10 },
+      { pos: page.height - 10 - h, line: page.height - 10 },
+    ]
+    ;(template.elements || []).forEach((el) => {
+      if (excludeIds && excludeIds.has(el.id)) return
+      vCands.push(
+        { pos: el.x, line: el.x },
+        { pos: el.x + el.w - w, line: el.x + el.w },
+        { pos: el.x + el.w / 2 - w / 2, line: el.x + el.w / 2 },
+        { pos: el.x + el.w, line: el.x + el.w },
+        { pos: el.x - w, line: el.x },
+        { pos: el.x + el.w + 4, line: el.x + el.w + 4 },
+      )
+      hCands.push(
+        { pos: el.y, line: el.y },
+        { pos: el.y + el.h - h, line: el.y + el.h },
+        { pos: el.y + el.h / 2 - h / 2, line: el.y + el.h / 2 },
+        { pos: el.y + el.h, line: el.y + el.h },
+        { pos: el.y - h, line: el.y },
+        { pos: el.y + el.h + 4, line: el.y + el.h + 4 },
+      )
+    })
+    let snapV = null
+    let bestV = threshold + 0.001
+    vCands.forEach((c) => {
+      if (c.pos < -0.01 || c.pos > maxX + 0.01) return
+      const d = Math.abs(x - c.pos)
+      if (d <= threshold && d < bestV) {
+        bestV = d
+        x = c.pos
+        snapV = c.line
+      }
+    })
+    let snapH = null
+    let bestH = threshold + 0.001
+    hCands.forEach((c) => {
+      if (c.pos < -0.01 || c.pos > maxY + 0.01) return
+      const d = Math.abs(y - c.pos)
+      if (d <= threshold && d < bestH) {
+        bestH = d
+        y = c.pos
+        snapH = c.line
+      }
+    })
+    return { x: round(clamp(x, 0, maxX), 0.5), y: round(clamp(y, 0, maxY), 0.5), snapV, snapH }
+  }
 
   function recommendGhost() {
     if (!placing) return { x: 0, y: 0, snapV: null, snapH: null, preset: false }
@@ -56,49 +119,20 @@ export default function CanvasPage({
       y = Math.max(8, page.height - h - 10)
       x = (page.width - w) / 2
     }
-    x = clamp(round(x, 0.5), 0, maxX)
-    y = clamp(round(y, 0.5), 0, maxY)
-    return { x, y, snapV: x, snapH: y, preset: true }
+    const snapped = snapBox(x, y, w, h, null, 1.2)
+    return {
+      x: snapped.x,
+      y: snapped.y,
+      snapV: snapped.snapV ?? snapped.x,
+      snapH: snapped.snapH ?? snapped.y,
+      preset: true,
+    }
   }
 
   function snapGhost(rawX, rawY) {
     if (!placing) return ghost
-    const w = placing.w
-    const h = placing.h
-    const maxX = Math.max(0, page.width - w)
-    const maxY = Math.max(0, page.height - h)
-    const threshold = 1.8
-    let x = clamp(rawX, 0, maxX)
-    let y = clamp(rawY, 0, maxY)
-    const vTargets = [0, maxX, maxX / 2, 16, page.width - 16 - w]
-    const hTargets = [0, maxY, maxY / 2, 10, page.height - 10 - h]
-    ;(template.elements || []).forEach((el) => {
-      vTargets.push(el.x, el.x + el.w - w, el.x + el.w / 2 - w / 2, el.x + el.w, el.x - w)
-      hTargets.push(el.y, el.y + el.h - h, el.y + el.h / 2 - h / 2, el.y + el.h + 4, el.y - h - 4)
-    })
-    let snapV = null
-    let bestV = threshold + 0.001
-    vTargets.forEach((t) => {
-      if (t < -0.01 || t > maxX + 0.01) return
-      const d = Math.abs(x - t)
-      if (d <= threshold && d < bestV) {
-        bestV = d
-        snapV = clamp(t, 0, maxX)
-      }
-    })
-    if (snapV !== null) x = snapV
-    let snapH = null
-    let bestH = threshold + 0.001
-    hTargets.forEach((t) => {
-      if (t < -0.01 || t > maxY + 0.01) return
-      const d = Math.abs(y - t)
-      if (d <= threshold && d < bestH) {
-        bestH = d
-        snapH = clamp(t, 0, maxY)
-      }
-    })
-    if (snapH !== null) y = snapH
-    return { x: round(x, 0.5), y: round(y, 0.5), snapV, snapH, preset: false }
+    const snapped = snapBox(rawX, rawY, placing.w, placing.h, null, 1.8)
+    return { ...snapped, preset: false }
   }
 
   useEffect(() => {
@@ -157,8 +191,13 @@ export default function CanvasPage({
       }
       moved = true
       if (isGroup) {
-        const cdx = clamp(dx, -minX, Math.max(0, page.width - maxX))
-        const cdy = clamp(dy, -minY, Math.max(0, page.height - maxY))
+        const gw = maxX - minX
+        const gh = maxY - minY
+        const exclude = new Set(groupMembers.map((m) => m.id))
+        const snapped = snapBox(minX + dx, minY + dy, gw, gh, exclude, snapThreshold)
+        const cdx = clamp(snapped.x - minX, -minX, Math.max(0, page.width - maxX))
+        const cdy = clamp(snapped.y - minY, -minY, Math.max(0, page.height - maxY))
+        setGuides({ v: snapped.snapV, h: snapped.snapH })
         const updated = groupMembers.map((item) => ({
           ...item,
           x: Math.round((item.x + cdx) * 100) / 100,
@@ -167,27 +206,12 @@ export default function CanvasPage({
         onChange(updated, false)
         return
       }
-      let nx = round(origX + dx, 0.5)
-      let ny = round(origY + dy, 0.5)
-      let gv = false
-      let gh = false
-      const centerX = page.width / 2 - el.w / 2
-      const centerY = page.height / 2 - el.h / 2
-      if (Math.abs(nx - centerX) < snapThreshold) {
-        nx = centerX
-        gv = true
-      }
-      if (Math.abs(ny - centerY) < snapThreshold) {
-        ny = centerY
-        gh = true
-      }
-      nx = clamp(nx, 0, Math.max(0, page.width - el.w))
-      ny = clamp(ny, 0, Math.max(0, page.height - el.h))
-      setGuides({ v: gv, h: gh })
-      onChange({ ...el, x: Math.round(nx * 100) / 100, y: Math.round(ny * 100) / 100 }, false)
+      const snapped = snapBox(origX + dx, origY + dy, el.w, el.h, new Set([el.id]), snapThreshold)
+      setGuides({ v: snapped.snapV, h: snapped.snapH })
+      onChange({ ...el, x: Math.round(snapped.x * 100) / 100, y: Math.round(snapped.y * 100) / 100 }, false)
     }
     const onUp = () => {
-      setGuides({ v: false, h: false })
+      setGuides({ v: null, h: null })
       document.removeEventListener('pointermove', onMove)
       document.removeEventListener('pointerup', onUp)
     }
@@ -281,8 +305,12 @@ export default function CanvasPage({
       }}
     >
       <div className="sheet-bg" style={{ position: 'absolute', inset: 0 }} />
-      {guides.v && <div className="guide-line guide-v" />}
-      {guides.h && <div className="guide-line guide-h" />}
+      {guides.v !== null && (
+        <div className="guide-line guide-v" style={{ left: `${guides.v}mm` }} />
+      )}
+      {guides.h !== null && (
+        <div className="guide-line guide-h" style={{ top: `${guides.h}mm` }} />
+      )}
       {(template.elements || []).map((el) => {
         const isSel = el.id === selectedId
         const hs = 9 / zoom
@@ -371,6 +399,13 @@ export default function CanvasPage({
               height: `${placing.h}mm`,
             }}
           >
+            <span className="placing-tag">
+              {ghost.preset
+                ? '放置预览 · 预置位置'
+                : ghost.snapV !== null || ghost.snapH !== null
+                  ? '放置预览 · 已吸附'
+                  : '放置预览'}
+            </span>
             {placing.elements.map((el) => (
               <div
                 key={el.id}

@@ -1442,17 +1442,26 @@ export default function App() {
   }, [records])
   const selectNoneRecords = useCallback(() => setSelectedIds([]), [])
 
-  // 切到「选中行」时主动刷新飞书当前视图勾选的记录
+  // 切到「选中行」时主动刷新飞书当前视图勾选的记录（并定时同步勾选变化）
   useEffect(() => {
     if (data.source !== 'feishu' || printScope !== 'selected') return undefined
     let cancelled = false
-    getFeishuSelectedRecordIds().then((ids) => {
-      if (cancelled) return
-      const valid = (ids || []).filter((id) => records.some((r) => rid(r) === id))
-      if (valid.length) setSelectedIds(valid)
-    })
+    const syncSelected = () => {
+      getFeishuSelectedRecordIds().then((ids) => {
+        if (cancelled) return
+        const valid = (ids || []).filter((id) => records.some((r) => rid(r) === id))
+        if (!valid.length) return
+        const cur = selectedIdsRef.current
+        const same =
+          valid.length === cur.length && valid.every((id, i) => id === cur[i])
+        if (!same) setSelectedIds(valid)
+      })
+    }
+    syncSelected()
+    const timer = setInterval(syncSelected, 1500)
     return () => {
       cancelled = true
+      clearInterval(timer)
     }
   }, [data.source, printScope, records])
 

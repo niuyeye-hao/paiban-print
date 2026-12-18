@@ -85,6 +85,7 @@ export default function RightPanel({
   onOnePage,
   onSpacingChange,
   onFontScale,
+  onLineHeightChange,
 }) {
   const fileRef = useRef(null)
 
@@ -121,6 +122,17 @@ export default function RightPanel({
                   收紧
                 </button>
                 <button className="btn btn-ghost btn-sm" onClick={() => onSpacingChange?.(2)}>
+                  放宽
+                </button>
+              </div>
+            </div>
+            <div className="rp-auto-row">
+              <span>行间距</span>
+              <div className="rp-auto-btns">
+                <button className="btn btn-ghost btn-sm" onClick={() => onLineHeightChange?.(-0.15)}>
+                  收紧
+                </button>
+                <button className="btn btn-ghost btn-sm" onClick={() => onLineHeightChange?.(0.15)}>
                   放宽
                 </button>
               </div>

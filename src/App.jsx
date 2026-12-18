@@ -20,7 +20,7 @@ import {
 import { SCENARIO_CATEGORIES } from './lib/scenarioTemplates.js'
 import { buildModuleElements, getModuleBounds } from './lib/modules.js'
 import { adaptTemplateToData } from './lib/adaptTemplate.js'
-import { adjustModuleSpacing, scaleTemplateFonts, fitOnePage, perfectLayout } from './lib/autoLayout.js'
+import { adjustModuleSpacing, adjustLineHeight, scaleTemplateFonts, fitOnePage, perfectLayout } from './lib/autoLayout.js'
 import { TEXT_STYLE, buildBlankTemplate, builtinTemplates, makeElement } from './lib/templates.js'
 import { clamp, downloadJson, round, uid } from './lib/utils.js'
 import { loadFeishuTable, watchFeishuEvents } from './lib/feishu.js'
@@ -999,25 +999,37 @@ export default function App() {
     )
   }, [activeTemplate, data.fields, data.source, records, currentRecord, doc.logoKey, history, toast])
 
+  const layoutContext = useCallback(
+    () => ({
+      record: currentRecord,
+      ctx: {
+        allRecords: records,
+        recordCount: records.length,
+        index: currentIndex,
+      },
+    }),
+    [currentRecord, records, currentIndex],
+  )
+
   const handlePerfectLayout = useCallback(() => {
     if (!activeTemplate) return
-    const res = perfectLayout(activeTemplate)
+    const res = perfectLayout(activeTemplate, layoutContext())
     updateActive(() => res.template)
     setPlacingModule(null)
     setSelectedElementId(null)
     toast(
       res.scale < 0.999
-        ? `已一键完美调整，并缩放至 ${Math.round(res.scale * 100)}% 适配一页`
-        : '已一键完美调整：统一模块间距并适配页面',
+        ? `已一键完美调整：修正文字裁切、收紧行距和模块间距，并缩放至 ${Math.round(res.scale * 100)}% 适配一页`
+        : '已一键完美调整：修正文字裁切、收紧行距和模块间距',
     )
-  }, [activeTemplate, updateActive, toast])
+  }, [activeTemplate, layoutContext, updateActive, toast])
 
   const handleSpacingChange = useCallback(
     (delta) => {
       if (!activeTemplate) return
       const res = adjustModuleSpacing(activeTemplate, delta)
       if (!res.changed) {
-        toast('至少需要两个模块区块才能调整间距')
+        toast('当前没有可调整的模块间距，或页面空间已到极限')
         return
       }
       updateActive(() => res.template)
@@ -1030,17 +1042,34 @@ export default function App() {
   const handleFontScale = useCallback(
     (factor) => {
       if (!activeTemplate) return
-      const res = scaleTemplateFonts(activeTemplate, factor)
+      const res = scaleTemplateFonts(activeTemplate, factor, layoutContext())
       updateActive(() => res.template)
       setPlacingModule(null)
-      toast(factor < 1 ? '已缩小全部文字字号' : '已放大全部文字字号')
+      toast(
+        factor < 1
+          ? '已缩小全部文字字号'
+          : res.overflow
+            ? '已放大全部文字字号，内容超出页面，可点「一页模式」'
+            : '已放大全部文字字号',
+      )
     },
-    [activeTemplate, updateActive, toast],
+    [activeTemplate, layoutContext, updateActive, toast],
+  )
+
+  const handleLineHeightChange = useCallback(
+    (delta) => {
+      if (!activeTemplate) return
+      const res = adjustLineHeight(activeTemplate, delta, layoutContext())
+      updateActive(() => res.template)
+      setPlacingModule(null)
+      toast(delta < 0 ? '已收紧行间距' : '已放宽行间距')
+    },
+    [activeTemplate, layoutContext, updateActive, toast],
   )
 
   const handleOnePage = useCallback(() => {
     if (!activeTemplate) return
-    const res = fitOnePage(activeTemplate)
+    const res = fitOnePage(activeTemplate, layoutContext())
     updateActive(() => res.template)
     setPlacingModule(null)
     setSelectedElementId(null)
@@ -1049,7 +1078,7 @@ export default function App() {
         ? `已按一页模式缩放（${Math.round(res.scale * 100)}%）`
         : '当前模板内容已在一页内',
     )
-  }, [activeTemplate, updateActive, toast])
+  }, [activeTemplate, layoutContext, updateActive, toast])
 
   const exportTemplate = useCallback(() => {
     if (!activeTemplate) return
@@ -1224,6 +1253,7 @@ export default function App() {
             onOnePage={handleOnePage}
             onSpacingChange={handleSpacingChange}
             onFontScale={handleFontScale}
+            onLineHeightChange={handleLineHeightChange}
           />
         )}
 
@@ -1373,6 +1403,7 @@ export default function App() {
                   onOnePage={handleOnePage}
                   onSpacingChange={handleSpacingChange}
                   onFontScale={handleFontScale}
+                  onLineHeightChange={handleLineHeightChange}
                 />
               </div>
             </>

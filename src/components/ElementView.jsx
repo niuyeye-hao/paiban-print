@@ -153,7 +153,7 @@ function TableContent({ el, record, ctx }) {
                   background: st.zebra && ri % 2 === 1 ? '#F9FAFB' : '#FFF',
                   overflow: 'hidden',
                   wordBreak: 'break-all',
-                  lineHeight: 1.4,
+                  lineHeight: st.lineHeight || 1.4,
                 }}
               >
                 {toText(row?.[c.field])}

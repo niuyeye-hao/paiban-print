@@ -31,6 +31,7 @@ export default function TopBar({
   onOnePage,
   onSpacingChange,
   onFontScale,
+  onLineHeightChange,
 }) {
   const current = records[currentIndex] || records[0]
   const [autoOpen, setAutoOpen] = useState(false)
@@ -134,6 +135,13 @@ export default function TopBar({
                 <div className="alp-btns">
                   <button onClick={() => runAuto(() => onSpacingChange?.(-2))}>收紧</button>
                   <button onClick={() => runAuto(() => onSpacingChange?.(2))}>放宽</button>
+                </div>
+              </div>
+              <div className="alp-row">
+                <span>行间距</span>
+                <div className="alp-btns">
+                  <button onClick={() => runAuto(() => onLineHeightChange?.(-0.15))}>收紧</button>
+                  <button onClick={() => runAuto(() => onLineHeightChange?.(0.15))}>放宽</button>
                 </div>
               </div>
               <div className="alp-row">

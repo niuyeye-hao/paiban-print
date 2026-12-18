@@ -237,15 +237,11 @@ export default function SidebarView({
           </div>
         </div>
 
-        {(!isFeishu || missingFields.length > 0) && (
+        {missingFields.length > 0 && (
           <div className="sb-hint-bar">
-            <span className="sb-hint-tag">{isFeishu ? '字段提示' : '示例数据'}</span>
-            <span>
-              {missingFields.length
-                ? `模板有 ${missingFields.length} 个字段未匹配，可点「编辑模板」重新绑定`
-                : '在表格里点一下任意一行即可切换记录'}
-            </span>
-            {missingFields.length > 0 && onAdaptTemplate && (
+            <span className="sb-hint-tag">字段提示</span>
+            <span>{`模板有 ${missingFields.length} 个字段未匹配，可点「编辑模板」重新绑定`}</span>
+            {onAdaptTemplate && (
               <button className="sb-hint-btn" type="button" onClick={onAdaptTemplate}>
                 按当前表适配
               </button>

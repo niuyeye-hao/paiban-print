@@ -17,6 +17,7 @@ import {
   getBrandLogo,
 } from './data/brand.js'
 import { SCENARIO_CATEGORIES } from './lib/scenarioTemplates.js'
+import { buildModuleElements, getModuleBounds } from './lib/modules.js'
 import { TEXT_STYLE, buildBlankTemplate, builtinTemplates, makeElement } from './lib/templates.js'
 import { clamp, downloadJson, round, uid } from './lib/utils.js'
 import { loadFeishuTable, watchFeishuEvents } from './lib/feishu.js'
@@ -192,6 +193,7 @@ export default function App() {
   const [mode, setMode] = useState('preview')
   const [leftTab, setLeftTab] = useState('templates')
   const [selectedElementId, setSelectedElementId] = useState(null)
+  const [placingModule, setPlacingModule] = useState(null)
   const [printScope, setPrintScope] = useState('current')
   const [signTarget, setSignTarget] = useState(null)
   const [zoom, setZoom] = useState(0.9)
@@ -446,6 +448,7 @@ export default function App() {
       history.update((d) => (d.activeId === id ? d : { ...d, activeId: id }))
       if (changed && tpl && data.source === 'demo') applyDemoDataset(tpl.dataset || 'inventory')
       setSelectedElementId(null)
+      setPlacingModule(null)
       if (isNarrow) setLeftOpen(false)
     },
     [history, templates, doc.activeId, data.source, applyDemoDataset, isNarrow],
@@ -455,6 +458,7 @@ export default function App() {
     (key) => {
       const logo = getBrandLogo(key)
       if (!logo || logo.key === (doc.logoKey || DEFAULT_LOGO_KEY)) return
+      setPlacingModule(null)
       history.update((d) => ({
         ...d,
         logoKey: logo.key,
@@ -510,10 +514,12 @@ export default function App() {
 
   const onChangeElement = useCallback(
     (nextEl, withHistory = true) => {
+      const list = Array.isArray(nextEl) ? nextEl : [nextEl]
+      const map = new Map(list.map((el) => [el.id, el]))
       updateActive(
         (t) => ({
           ...t,
-          elements: t.elements.map((el) => (el.id === nextEl.id ? nextEl : el)),
+          elements: t.elements.map((el) => map.get(el.id) || el),
         }),
         { history: withHistory },
       )
@@ -554,23 +560,22 @@ export default function App() {
   const insertModule = useCallback(
     (mod) => {
       const page = activeTemplate.page
-      const modW = mod.width || 178
-      const modH = mod.height || 30
-      const scale = Math.min(1, (page.width - 24) / modW)
-      const els = applyBrandLogoToElements(mod.build(), doc.logoKey)
-      const offsetX = round((page.width - modW * scale) / 2, 0.5)
-      const count = activeTemplate.elements.length
-      const maxY = Math.max(2, page.height - modH * scale - 2)
-      const offsetY = clamp(round(20 + (count % 4) * 6, 0.5), 2, maxY)
-      const placed = els.map((el) => {
-        const w = round(Math.max(1, el.w * scale), 0.5)
-        const h = round(Math.max(1, el.h * scale), 0.5)
+      const ctx = {
+        fields: data.fields || [],
+        record: currentRecord,
+        tableName: data.tableName || '',
+        logoKey: doc.logoKey || DEFAULT_LOGO_KEY,
+      }
+      const rawEls = buildModuleElements(mod, ctx)
+      const bounds = getModuleBounds(rawEls)
+      const scale = Math.min(1, (page.width - 16) / bounds.w)
+      const els = rawEls.map((el) => {
         const next = {
           ...el,
-          x: round(clamp(offsetX + el.x * scale, 0, Math.max(0, page.width - w)), 0.5),
-          y: round(clamp(offsetY + el.y * scale, 0, Math.max(0, page.height - h)), 0.5),
-          w,
-          h,
+          x: round(Math.max(0, el.x * scale), 0.5),
+          y: round(Math.max(0, el.y * scale), 0.5),
+          w: round(Math.max(1, el.w * scale), 0.5),
+          h: round(Math.max(1, el.h * scale), 0.5),
         }
         if (scale < 1 && el.type === 'text') {
           next.style = {
@@ -580,17 +585,53 @@ export default function App() {
         }
         return next
       })
-      updateActive((t) => ({ ...t, elements: [...t.elements, ...placed] }))
-      setSelectedElementId(placed[0]?.id || null)
+      setPlacingModule({
+        mod,
+        elements: els,
+        w: round(bounds.w * scale, 0.5),
+        h: round(bounds.h * scale, 0.5),
+      })
+      setSelectedElementId(null)
       setMode('design')
       if (isNarrow) {
         setLeftOpen(false)
-        setRightOpen(true)
+        setRightOpen(false)
       }
-      toast(`已添加模块「${mod.name}」（${placed.length} 个元素）`)
+      toast(`点击页面选择「${mod.name}」的放置位置，Esc 取消`)
     },
-    [activeTemplate, updateActive, isNarrow, toast, doc.logoKey],
+    [activeTemplate, data.fields, data.tableName, currentRecord, doc.logoKey, isNarrow, toast],
   )
+
+  const placeModuleAt = useCallback(
+    (rawX, rawY) => {
+      if (!placingModule) return
+      const page = activeTemplate.page
+      const { mod, elements, w, h } = placingModule
+      const x = round(clamp(rawX, 0, Math.max(0, page.width - w)), 0.5)
+      const y = round(clamp(rawY, 0, Math.max(0, page.height - h)), 0.5)
+      const groupId = uid('mod')
+      const placed = elements.map((el) => ({
+        ...el,
+        x: round(el.x + x, 0.5),
+        y: round(el.y + y, 0.5),
+        groupId,
+        moduleId: mod.id,
+        moduleName: mod.name,
+      }))
+      updateActive((t) => ({ ...t, elements: [...t.elements, ...placed] }))
+      setSelectedElementId(placed[0]?.id || null)
+      setPlacingModule(null)
+      if (isNarrow) setRightOpen(false)
+      toast(`已放置模块「${mod.name}」（可整体拖动位置）`)
+    },
+    [placingModule, activeTemplate, updateActive, isNarrow, toast],
+  )
+
+  const cancelPlacingModule = useCallback(() => {
+    if (!placingModule) return
+    setPlacingModule(null)
+    toast('已取消放置模块')
+  }, [placingModule, toast])
 
   const insertField = useCallback(
     (field) => {
@@ -630,6 +671,9 @@ export default function App() {
         x: clamp(round(src.x + 4, 0.5), 0, Math.max(0, page.width - src.w)),
         y: clamp(round(src.y + 4, 0.5), 0, Math.max(0, page.height - src.h)),
       }
+      delete copy.groupId
+      delete copy.moduleId
+      delete copy.moduleName
       updateActive((t) => {
         const idx = t.elements.findIndex((el) => el.id === id)
         const next = [...t.elements]
@@ -1137,6 +1181,12 @@ export default function App() {
               else setLeftCollapsed(true)
             }}
             logoKey={doc.logoKey || DEFAULT_LOGO_KEY}
+            moduleCtx={{
+              fields: data.fields || [],
+              record: currentRecord,
+              tableName: data.tableName || '',
+              logoKey: doc.logoKey || DEFAULT_LOGO_KEY,
+            }}
             />
           </div>
 
@@ -1201,6 +1251,9 @@ export default function App() {
                       onChange={onChangeElement}
                       onHistoryStart={history.begin}
                       zoom={zoom}
+                      placing={placingModule}
+                      onPlaceModule={placeModuleAt}
+                      onCancelPlacing={cancelPlacingModule}
                     />
                   </div>
                 </div>

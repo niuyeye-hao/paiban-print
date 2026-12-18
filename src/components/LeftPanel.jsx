@@ -3,7 +3,7 @@ import Icon from './Icon'
 import { Sheet } from './PrintSheet'
 import { ELEMENT_META } from '../lib/templates'
 import { SCENARIO_CATEGORIES, scenarioTemplateCount } from '../lib/scenarioTemplates'
-import { MODULE_CATEGORIES } from '../lib/modules'
+import { MODULE_CATEGORIES, buildModuleElements, collectModuleFields } from '../lib/modules'
 import { getDemoDataset } from '../data/demo'
 import { applyBrandLogoToTemplate } from '../data/brand'
 import { recordLabel, sigKeyOf } from '../lib/utils'
@@ -65,12 +65,30 @@ export default function LeftPanel({
   onRefreshData,
   onCollapse,
   logoKey,
+  moduleCtx,
 }) {
   const fileRef = useRef(null)
   const [keyword, setKeyword] = useState('')
   const [category, setCategory] = useState('all')
   const records = data.records || []
   const previewRecord = records[0] || {}
+
+  const moduleFieldNames = useMemo(() => {
+    const set = new Set()
+    ;(moduleCtx?.fields || []).forEach((f) => {
+      if (f?.name) set.add(f.name)
+    })
+    const rec = moduleCtx?.record || {}
+    Object.entries(rec).forEach(([key, value]) => {
+      set.add(key)
+      if (Array.isArray(value)) {
+        value.forEach((row) => {
+          if (row && typeof row === 'object') Object.keys(row).forEach((k) => set.add(k))
+        })
+      }
+    })
+    return set
+  }, [moduleCtx])
   const scenarioTotal = scenarioTemplateCount()
   const visibleCategories =
     category === 'all' ? SCENARIO_CATEGORIES : SCENARIO_CATEGORIES.filter((c) => c.key === category)
@@ -207,7 +225,7 @@ export default function LeftPanel({
               模块预制
             </div>
             <div className="scenario-hero-desc">
-              预制好的表头、信息栏、明细表、签章栏、页脚等组合，一键插入后可直接修改文字和字段。
+              模块会按当前选中的表格行和字段自动生成内容；点击后在页面上点击选择放置位置，放好后可整体拖动调整。
             </div>
           </div>
           {MODULE_CATEGORIES.map((cat) => (
@@ -217,25 +235,36 @@ export default function LeftPanel({
                 <span className="sc-group-desc">{cat.desc}</span>
               </div>
               <div className="module-list">
-                {cat.modules.map((mod) => (
-                  <button
-                    key={mod.id}
-                    type="button"
-                    className="module-card"
-                    onClick={() => onInsertModule(mod)}
-                  >
-                    <span className="module-icon">
-                      <Icon name={mod.icon || 'module'} size={16} />
-                    </span>
-                    <span className="module-main">
-                      <span className="module-name">{mod.name}</span>
-                      <span className="module-desc">{mod.desc}</span>
-                    </span>
-                    <span className="module-add">
-                      <Icon name="plus" size={14} />
-                    </span>
-                  </button>
-                ))}
+                {cat.modules.map((mod) => {
+                  const built = buildModuleElements(mod, moduleCtx)
+                  const allFields = collectModuleFields(built).filter((name) => moduleFieldNames.has(name))
+                  const usedFields = allFields.slice(0, 4)
+                  return (
+                    <button
+                      key={mod.id}
+                      type="button"
+                      className="module-card"
+                      onClick={() => onInsertModule(mod)}
+                    >
+                      <span className="module-icon">
+                        <Icon name={mod.icon || 'module'} size={16} />
+                      </span>
+                      <span className="module-main">
+                        <span className="module-name">{mod.name}</span>
+                        <span className="module-desc">{mod.desc}</span>
+                        {usedFields.length > 0 && (
+                          <span className="module-fields">
+                            当前行字段：{usedFields.join('、')}
+                            {allFields.length > 4 ? '…' : ''}
+                          </span>
+                        )}
+                      </span>
+                      <span className="module-add">
+                        <Icon name="plus" size={14} />
+                      </span>
+                    </button>
+                  )
+                })}
               </div>
             </div>
           ))}

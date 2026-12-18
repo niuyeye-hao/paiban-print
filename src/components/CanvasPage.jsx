@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import ElementView from './ElementView'
 import { clamp, round, sigKeyOf } from '../lib/utils'
 
@@ -22,10 +22,34 @@ export default function CanvasPage({
   onChange,
   onHistoryStart,
   zoom = 1,
+  placing,
+  onPlaceModule,
+  onCancelPlacing,
 }) {
   const pageRef = useRef(null)
   const [guides, setGuides] = useState({ v: false, h: false })
+  const [ghost, setGhost] = useState({ x: 0, y: 0 })
   const page = template.page
+
+  useEffect(() => {
+    if (!placing) return
+    setGhost({
+      x: Math.max(0, (page.width - placing.w) / 2),
+      y: Math.max(0, (page.height - placing.h) / 2),
+    })
+  }, [placing, page.width, page.height])
+
+  useEffect(() => {
+    if (!placing) return undefined
+    const onKey = (e) => {
+      if (e.key === 'Escape') {
+        e.preventDefault()
+        onCancelPlacing?.()
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [placing, onCancelPlacing])
 
   const pxPerMm = () => {
     const rect = pageRef.current?.getBoundingClientRect()
@@ -41,8 +65,16 @@ export default function CanvasPage({
     const scale = pxPerMm()
     const startX = e.clientX
     const startY = e.clientY
+    const groupMembers = el.groupId
+      ? template.elements.filter((item) => item.groupId === el.groupId)
+      : [el]
+    const isGroup = groupMembers.length > 1
     const origX = el.x
     const origY = el.y
+    const minX = Math.min(...groupMembers.map((item) => item.x))
+    const minY = Math.min(...groupMembers.map((item) => item.y))
+    const maxX = Math.max(...groupMembers.map((item) => item.x + item.w))
+    const maxY = Math.max(...groupMembers.map((item) => item.y + item.h))
     const snapThreshold = 1.1
     let moved = false
     let pushed = false
@@ -56,6 +88,17 @@ export default function CanvasPage({
         onHistoryStart()
       }
       moved = true
+      if (isGroup) {
+        const cdx = clamp(dx, -minX, Math.max(0, page.width - maxX))
+        const cdy = clamp(dy, -minY, Math.max(0, page.height - maxY))
+        const updated = groupMembers.map((item) => ({
+          ...item,
+          x: Math.round((item.x + cdx) * 100) / 100,
+          y: Math.round((item.y + cdy) * 100) / 100,
+        }))
+        onChange(updated, false)
+        return
+      }
       let nx = round(origX + dx, 0.5)
       let ny = round(origY + dy, 0.5)
       let gv = false
@@ -132,6 +175,37 @@ export default function CanvasPage({
   const cursorMap = { nw: 'nwse-resize', se: 'nwse-resize', ne: 'nesw-resize', sw: 'nesw-resize', n: 'ns-resize', s: 'ns-resize', e: 'ew-resize', w: 'ew-resize' }
   const curSigKey = template.singlePage ? '__summary' : sigKeyOf(record)
 
+  const toMm = (e) => {
+    const rect = pageRef.current?.getBoundingClientRect()
+    if (!rect) return { x: 0, y: 0 }
+    const ratio = rect.width / page.width
+    return { x: (e.clientX - rect.left) / ratio, y: (e.clientY - rect.top) / ratio }
+  }
+
+  const ghostAt = (e) => {
+    if (!placing) return { x: 0, y: 0 }
+    const p = toMm(e)
+    return {
+      x: clamp(p.x - placing.w / 2, 0, Math.max(0, page.width - placing.w)),
+      y: clamp(p.y - placing.h / 2, 0, Math.max(0, page.height - placing.h)),
+    }
+  }
+
+  const selectedEl = template.elements?.find((el) => el.id === selectedId)
+  const groupMembers = selectedEl?.groupId
+    ? (template.elements || []).filter((el) => el.groupId === selectedEl.groupId)
+    : []
+  const groupBox =
+    groupMembers.length > 1
+      ? (() => {
+          const minX = Math.min(...groupMembers.map((el) => el.x))
+          const minY = Math.min(...groupMembers.map((el) => el.y))
+          const maxX = Math.max(...groupMembers.map((el) => el.x + el.w))
+          const maxY = Math.max(...groupMembers.map((el) => el.y + el.h))
+          return { x: minX, y: minY, w: maxX - minX, h: maxY - minY, name: selectedEl.moduleName || '模块' }
+        })()
+      : null
+
   return (
     <div
       ref={pageRef}
@@ -189,11 +263,69 @@ export default function CanvasPage({
           </div>
         )
       })}
-      {template.elements?.length === 0 && (
+      {groupBox && (
+        <div
+          className="module-group-box"
+          style={{
+            left: `${groupBox.x}mm`,
+            top: `${groupBox.y}mm`,
+            width: `${groupBox.w}mm`,
+            height: `${groupBox.h}mm`,
+          }}
+        >
+          <span className="module-group-tag">{groupBox.name}</span>
+        </div>
+      )}
+      {template.elements?.length === 0 && !placing && (
         <div className="empty-page-tip">
           <div className="empty-page-icon">＋</div>
           <div>空白排版</div>
           <div className="empty-page-sub">从左侧「组件」拖入元素，或点击字段快速插入</div>
+        </div>
+      )}
+      {placing && (
+        <div
+          className="module-placement-layer"
+          onPointerMove={(e) => setGhost(ghostAt(e))}
+          onClick={(e) => {
+            const pos = ghostAt(e)
+            onPlaceModule?.(pos.x, pos.y)
+          }}
+        >
+          <div
+            className="placing-ghost"
+            style={{
+              left: `${ghost.x}mm`,
+              top: `${ghost.y}mm`,
+              width: `${placing.w}mm`,
+              height: `${placing.h}mm`,
+            }}
+          >
+            {placing.elements.map((el) => (
+              <div
+                key={el.id}
+                className="placing-ghost-el"
+                style={{
+                  left: `${el.x}mm`,
+                  top: `${el.y}mm`,
+                  width: `${el.w}mm`,
+                  height: `${el.h}mm`,
+                }}
+              >
+                <ElementView el={el} record={record} ctx={ctx} flat designMode />
+              </div>
+            ))}
+          </div>
+          <div
+            className="placing-hint"
+            onPointerDown={(e) => e.stopPropagation()}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <span>点击页面放置「{placing.mod.name}」</span>
+            <button type="button" onClick={onCancelPlacing}>
+              取消 (Esc)
+            </button>
+          </div>
         </div>
       )}
     </div>

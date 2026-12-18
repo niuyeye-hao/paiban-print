@@ -4,7 +4,7 @@ import LogoPicker from './LogoPicker'
 import { Sheet } from './PrintSheet'
 import TemplateModal from './TemplateModal'
 import { PAGE_PRESETS } from '../lib/templates'
-import { clamp, recordLabel } from '../lib/utils'
+import { clamp } from '../lib/utils'
 
 const SCOPE_OPTIONS = [
   ['current', '当前行'],
@@ -143,44 +143,6 @@ export default function SidebarView({
             </div>
           </div>
         </div>
-
-        {!isFeishu && records.length > 0 && (
-          <div className="sb-record-row">
-            <button
-              className="icon-btn"
-              disabled={records.length <= 1}
-              onClick={() => onSelectRecordIndex((currentIndex - 1 + records.length) % records.length)}
-              title="上一条记录"
-            >
-              <Icon name="left" size={15} />
-            </button>
-            <select
-              className="record-select sb-record-select"
-              value={current?.recordId || current?.__recordId || ''}
-              onChange={(e) => {
-                const idx = records.findIndex((r) => (r.recordId || r.__recordId) === e.target.value)
-                if (idx >= 0) onSelectRecordIndex(idx)
-              }}
-            >
-              {records.map((r, i) => (
-                <option key={r.recordId || r.__recordId || i} value={r.recordId || r.__recordId || ''}>
-                  {i + 1}. {recordLabel(r, i)}
-                </option>
-              ))}
-            </select>
-            <button
-              className="icon-btn"
-              disabled={records.length <= 1}
-              onClick={() => onSelectRecordIndex((currentIndex + 1) % records.length)}
-              title="下一条记录"
-            >
-              <Icon name="right" size={15} />
-            </button>
-            <span className="sb-record-count">
-              {records.length ? currentIndex + 1 : 0}/{records.length}
-            </span>
-          </div>
-        )}
 
         <div className="sb-card sb-tpl-card">
           <span className="sb-tpl-icon">

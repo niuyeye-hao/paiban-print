@@ -20,6 +20,7 @@ import {
 import { SCENARIO_CATEGORIES } from './lib/scenarioTemplates.js'
 import { buildModuleElements, getModuleBounds } from './lib/modules.js'
 import { adaptTemplateToData } from './lib/adaptTemplate.js'
+import { adjustModuleSpacing, scaleTemplateFonts, fitOnePage, perfectLayout } from './lib/autoLayout.js'
 import { TEXT_STYLE, buildBlankTemplate, builtinTemplates, makeElement } from './lib/templates.js'
 import { clamp, downloadJson, round, uid } from './lib/utils.js'
 import { loadFeishuTable, watchFeishuEvents } from './lib/feishu.js'
@@ -998,6 +999,58 @@ export default function App() {
     )
   }, [activeTemplate, data.fields, data.source, records, currentRecord, doc.logoKey, history, toast])
 
+  const handlePerfectLayout = useCallback(() => {
+    if (!activeTemplate) return
+    const res = perfectLayout(activeTemplate)
+    updateActive(() => res.template)
+    setPlacingModule(null)
+    setSelectedElementId(null)
+    toast(
+      res.scale < 0.999
+        ? `已一键完美调整，并缩放至 ${Math.round(res.scale * 100)}% 适配一页`
+        : '已一键完美调整：统一模块间距并适配页面',
+    )
+  }, [activeTemplate, updateActive, toast])
+
+  const handleSpacingChange = useCallback(
+    (delta) => {
+      if (!activeTemplate) return
+      const res = adjustModuleSpacing(activeTemplate, delta)
+      if (!res.changed) {
+        toast('至少需要两个模块区块才能调整间距')
+        return
+      }
+      updateActive(() => res.template)
+      setPlacingModule(null)
+      toast(delta < 0 ? '已收紧模块间距' : '已放宽模块间距')
+    },
+    [activeTemplate, updateActive, toast],
+  )
+
+  const handleFontScale = useCallback(
+    (factor) => {
+      if (!activeTemplate) return
+      const res = scaleTemplateFonts(activeTemplate, factor)
+      updateActive(() => res.template)
+      setPlacingModule(null)
+      toast(factor < 1 ? '已缩小全部文字字号' : '已放大全部文字字号')
+    },
+    [activeTemplate, updateActive, toast],
+  )
+
+  const handleOnePage = useCallback(() => {
+    if (!activeTemplate) return
+    const res = fitOnePage(activeTemplate)
+    updateActive(() => res.template)
+    setPlacingModule(null)
+    setSelectedElementId(null)
+    toast(
+      res.scale < 0.999
+        ? `已按一页模式缩放（${Math.round(res.scale * 100)}%）`
+        : '当前模板内容已在一页内',
+    )
+  }, [activeTemplate, updateActive, toast])
+
   const exportTemplate = useCallback(() => {
     if (!activeTemplate) return
     downloadJson(`${activeTemplate.name || '排版模板'}.json`, activeTemplate)
@@ -1167,6 +1220,10 @@ export default function App() {
             onChangeLogo={changeBrandLogo}
             onOpenTemplates={() => setTemplateModalOpen(true)}
             onAdaptTemplate={adaptActiveTemplate}
+            onPerfectLayout={handlePerfectLayout}
+            onOnePage={handleOnePage}
+            onSpacingChange={handleSpacingChange}
+            onFontScale={handleFontScale}
           />
         )}
 
@@ -1312,6 +1369,10 @@ export default function App() {
                   onUpdateTemplate={updateTemplateMeta}
                   onUpdatePage={updatePage}
                   onClearSignatures={clearElementSignatures}
+                  onPerfectLayout={handlePerfectLayout}
+                  onOnePage={handleOnePage}
+                  onSpacingChange={handleSpacingChange}
+                  onFontScale={handleFontScale}
                 />
               </div>
             </>

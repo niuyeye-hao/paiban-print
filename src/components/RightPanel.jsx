@@ -81,6 +81,10 @@ export default function RightPanel({
   onUpdateTemplate,
   onUpdatePage,
   onClearSignatures,
+  onPerfectLayout,
+  onOnePage,
+  onSpacingChange,
+  onFontScale,
 }) {
   const fileRef = useRef(null)
 
@@ -105,6 +109,38 @@ export default function RightPanel({
           <span>页面设置</span>
         </div>
         <div className="rp-body">
+          <Section title="一键排版" right={<span className="rp-auto-tip">自动适配当前页面</span>}>
+            <button className="btn btn-primary btn-block alp-perfect-btn" onClick={onPerfectLayout}>
+              <Icon name="sparkle" size={14} />
+              一键完美调整
+            </button>
+            <div className="rp-auto-row">
+              <span>模块间距</span>
+              <div className="rp-auto-btns">
+                <button className="btn btn-ghost btn-sm" onClick={() => onSpacingChange?.(-2)}>
+                  收紧
+                </button>
+                <button className="btn btn-ghost btn-sm" onClick={() => onSpacingChange?.(2)}>
+                  放宽
+                </button>
+              </div>
+            </div>
+            <div className="rp-auto-row">
+              <span>字体大小</span>
+              <div className="rp-auto-btns">
+                <button className="btn btn-ghost btn-sm" onClick={() => onFontScale?.(0.9)}>
+                  A−
+                </button>
+                <button className="btn btn-ghost btn-sm" onClick={() => onFontScale?.(1.1)}>
+                  A+
+                </button>
+              </div>
+            </div>
+            <button className="btn btn-ghost btn-block" onClick={onOnePage}>
+              <Icon name="page" size={14} />
+              一页模式（缩放到一页内）
+            </button>
+          </Section>
           <Section title="模板">
             <Row label="名称">
               <input

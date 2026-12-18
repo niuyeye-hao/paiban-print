@@ -1,4 +1,4 @@
-import React from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import Icon from './Icon'
 import LogoPicker from './LogoPicker'
 import { recordLabel } from '../lib/utils'
@@ -27,8 +27,35 @@ export default function TopBar({
   onChangeLogo,
   onOpenTemplates,
   onAdaptTemplate,
+  onPerfectLayout,
+  onOnePage,
+  onSpacingChange,
+  onFontScale,
 }) {
   const current = records[currentIndex] || records[0]
+  const [autoOpen, setAutoOpen] = useState(false)
+  const autoRef = useRef(null)
+
+  useEffect(() => {
+    if (!autoOpen) return undefined
+    const onDown = (e) => {
+      if (autoRef.current && !autoRef.current.contains(e.target)) setAutoOpen(false)
+    }
+    const onKey = (e) => {
+      if (e.key === 'Escape') setAutoOpen(false)
+    }
+    document.addEventListener('mousedown', onDown)
+    window.addEventListener('keydown', onKey)
+    return () => {
+      document.removeEventListener('mousedown', onDown)
+      window.removeEventListener('keydown', onKey)
+    }
+  }, [autoOpen])
+
+  const runAuto = (fn) => {
+    fn?.()
+    setAutoOpen(false)
+  }
   return (
     <header className="topbar">
       <div className="tb-left">
@@ -80,6 +107,45 @@ export default function TopBar({
           <Icon name="sparkle" size={14} />
           适配当前表
         </button>
+        <div className="tb-auto-wrap" ref={autoRef}>
+          <button
+            className={`btn btn-ghost tb-template-btn tb-auto-btn ${autoOpen ? 'active' : ''}`}
+            onClick={() => setAutoOpen((v) => !v)}
+            title="一键调整模块间距、字体大小、一页模式"
+          >
+            <Icon name="sliders" size={14} />
+            一键排版
+          </button>
+          {autoOpen && (
+            <div className="auto-layout-pop">
+              <div className="alp-title">一键排版</div>
+              <button className="alp-primary" onClick={() => runAuto(onPerfectLayout)}>
+                <Icon name="sparkle" size={14} />
+                一键完美调整
+                <em>统一间距 · 自动适配一页</em>
+              </button>
+              <button className="alp-item" onClick={() => runAuto(onOnePage)}>
+                <Icon name="page" size={14} />
+                一页模式
+                <em>缩放到一页内</em>
+              </button>
+              <div className="alp-row">
+                <span>模块间距</span>
+                <div className="alp-btns">
+                  <button onClick={() => runAuto(() => onSpacingChange?.(-2))}>收紧</button>
+                  <button onClick={() => runAuto(() => onSpacingChange?.(2))}>放宽</button>
+                </div>
+              </div>
+              <div className="alp-row">
+                <span>字体大小</span>
+                <div className="alp-btns">
+                  <button onClick={() => runAuto(() => onFontScale?.(0.9))}>A−</button>
+                  <button onClick={() => runAuto(() => onFontScale?.(1.1))}>A+</button>
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
         <div className="tb-divider" />
         {records.length > 0 && (
           <div className="record-switch">

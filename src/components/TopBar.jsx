@@ -74,7 +74,7 @@ export default function TopBar({
           <Icon name="page" size={17} />
         </div>
         <div className="brand-text">
-          <span className="brand-name">排版打印</span>
+          <span className="brand-name">大族智能排版打印</span>
           <span className="brand-badge">多维表格插件复刻版</span>
         </div>
         <span

@@ -92,7 +92,7 @@ export default function SidebarView({
         <span className="sb-brand-mark">
           <Icon name="page" size={15} />
         </span>
-        <span className="sb-brand-name">智能排版打印</span>
+        <span className="sb-brand-name">大族智能排版打印</span>
         <LogoPicker value={logoKey} onChange={onChangeLogo} variant="sidebar" />
         <span className="sb-head-spacer" />
         {loadingData && <span className="sb-loading">正在连接数据…</span>}
@@ -370,7 +370,7 @@ export default function SidebarView({
                 )
               }
             >
-              创建「排版打印附件」
+              创建「大族智能排版打印附件」
             </button>
           </div>
 

@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react'
 import Icon from './Icon'
 
-export default function UserModal({ profile, onChangeProfile, usage, counts, onClose, onToast }) {
+export default function UserModal({ profile, onChangeProfile, usage, counts, brand, onClose, onToast }) {
   const fileRef = useRef(null)
   const [nameDraft, setNameDraft] = useState(profile?.name || '')
 
@@ -103,9 +103,11 @@ export default function UserModal({ profile, onChangeProfile, usage, counts, onC
                     }
                   }}
                 />
-                <span className="user-org-tag">本企业成员</span>
+                <span className="user-org-tag">{brand?.name || '本企业成员'}</span>
               </div>
-              <div className="user-profile-hint">点击头像可更换，姓名可直接修改并自动保存</div>
+              <div className="user-profile-hint">
+                {brand?.company ? `${brand.company} · ` : ''}点击头像可更换，姓名可直接修改并自动保存
+              </div>
             </div>
           </div>
 
@@ -115,7 +117,9 @@ export default function UserModal({ profile, onChangeProfile, usage, counts, onC
               尊享版
             </div>
             <div className="user-plan-main">
-              <div className="user-plan-title">本企业内尊享版 · 不限制使用次数</div>
+              <div className="user-plan-title">
+                {brand?.company || brand?.name || '本企业'} · 尊享版 · 不限制使用次数
+              </div>
               <div className="user-plan-desc">
                 本企业成员均可使用全部模板、模块、批量签单与飞书通知功能，不限制打印、导出和签单次数。
               </div>

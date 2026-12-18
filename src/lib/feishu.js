@@ -180,7 +180,7 @@ async function loadFeishuTableInner() {
     withTimeout(table.getMeta(), 2500, 'meta-timeout').catch(() => ({ name: '当前数据表' })),
     withTimeout(table.getFieldMetaList(), 4000, 'field-meta-timeout').catch(() => []),
     withTimeout(bitable.base.getSelection(), 1500, 'selection-timeout').catch(() => null),
-    withTimeout(bitable.base.getActiveView(), 1500, 'view-timeout').catch(() => null),
+    withTimeout(table.getActiveView(), 1500, 'view-timeout').catch(() => null),
   ])
 
   const fields = (fieldMetaList || []).map((f) => ({
@@ -232,7 +232,9 @@ export async function getFeishuSelectedRecordIds() {
   try {
     const bitable = await getBitable()
     if (!bitable) return []
-    const view = await withTimeout(bitable.base.getActiveView(), 1800, 'view-timeout').catch(() => null)
+    const table = await withTimeout(bitable.base.getActiveTable(), 1800, 'table-timeout').catch(() => null)
+    if (!table) return []
+    const view = await withTimeout(table.getActiveView(), 1800, 'view-timeout').catch(() => null)
     if (!view || typeof view.getSelectedRecordIdList !== 'function') return []
     const ids = await withTimeout(view.getSelectedRecordIdList(), 1800, 'selected-timeout')
     return Array.isArray(ids) ? ids : []

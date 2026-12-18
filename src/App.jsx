@@ -2069,6 +2069,7 @@ export default function App() {
             signers: (doc.signers || []).length,
             records: records.length,
           }}
+          brand={getBrandLogo(doc.logoKey)}
           onClose={() => setUserModalOpen(false)}
           onToast={toast}
         />

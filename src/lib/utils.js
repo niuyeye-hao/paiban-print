@@ -75,6 +75,84 @@ export function parseArrayValue(v) {
   return []
 }
 
+function tableCharWidth(ch) {
+  if (/\s/.test(ch)) return 0.35
+  if (ch.charCodeAt(0) > 255) return 1
+  return 0.56
+}
+
+/**
+ * 按表格真实数据与当前字号估算每一行所需高度（mm），顺序为：表头（若显示）→ 数据行 → 补足空行。
+ * 供渲染与一键排版共用，保证表格行高跟随内容/字号收缩且不裁切。
+ */
+export function measureTableRowHeights(el, record, ctx = {}) {
+  const tb = el?.table || {}
+  const st = tb.style || {}
+  const columns = tb.columns || []
+  const fontSize = Number(st.fontSize) || 9
+  const lineHeight = Number(st.lineHeight) || 1.4
+  const padding = Number(st.padding ?? 1.2)
+  const border = 0.2
+  const fontMm = fontSize * MM_PER_PT
+  const showSeq = !!tb.showSeq
+  const showHeader = !!tb.showHeader
+  const tableW = Number(el?.w) || 0
+  const baseWeight = columns.reduce((s, c) => s + (Number(c.width) || 20), 0) + (showSeq ? 10 : 0)
+  const colAvail = (weight) => {
+    const colW = baseWeight > 0 ? (weight / baseWeight) * tableW : tableW
+    return Math.max(3, colW - padding * 2 - border * 2 - 0.8)
+  }
+  const seqAvail = colAvail(10)
+  const colAvails = columns.map((c) => colAvail(Number(c.width) || 20))
+
+  const linesOf = (text, availW, bold) => {
+    const s = text == null ? '' : String(text)
+    let lines = 0
+    s.split('\n').forEach((p) => {
+      if (!p) {
+        lines += 1
+        return
+      }
+      let width = 0
+      for (const ch of p) width += tableCharWidth(ch) * fontMm * (bold ? 1.05 : 1)
+      lines += Math.max(1, Math.ceil(width / availW - 0.02))
+    })
+    return Math.max(1, lines)
+  }
+  const rowHeight = (lines) => lines * fontMm * lineHeight + padding * 2 + border * 2 + 0.5
+
+  let rows = []
+  if (tb.mode === 'records') {
+    rows = ctx?.allRecords || (record ? [record] : [])
+  } else {
+    rows = parseArrayValue(record?.[tb.field])
+  }
+  const dataRows = rows.map((r) => (r && typeof r === 'object' ? r : { 内容: r }))
+  const minRows = Math.max(Number(tb.minRows) || 0, dataRows.length)
+  const emptyCount = Math.max(0, minRows - dataRows.length)
+
+  const heights = []
+  if (showHeader) {
+    let maxLines = 1
+    if (showSeq) maxLines = Math.max(maxLines, linesOf(tb.seqLabel || '序号', seqAvail, true))
+    columns.forEach((c, i) => {
+      maxLines = Math.max(maxLines, linesOf(c.label || c.field || '', colAvails[i], true))
+    })
+    heights.push(rowHeight(maxLines))
+  }
+  dataRows.forEach((row, ri) => {
+    let maxLines = 1
+    if (showSeq) maxLines = Math.max(maxLines, linesOf(String(ri + 1), seqAvail, false))
+    columns.forEach((c, i) => {
+      maxLines = Math.max(maxLines, linesOf(toText(row?.[c.field]), colAvails[i], false))
+    })
+    heights.push(rowHeight(maxLines))
+  })
+  for (let i = 0; i < emptyCount; i += 1) heights.push(rowHeight(1))
+  if (!heights.length) heights.push(rowHeight(1))
+  return heights
+}
+
 export function recordLabel(record, index = 0) {
   if (!record) return `记录 ${index + 1}`
   const entries = Object.entries(record).filter(

@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react'
 import QRCode from 'qrcode'
 import JsBarcode from 'jsbarcode'
-import { parseArrayValue, resolveText, toText } from '../lib/utils'
+import { measureTableRowHeights, parseArrayValue, resolveText, toText } from '../lib/utils'
 
 function QrContent({ el, record }) {
   const [url, setUrl] = useState('')
@@ -82,8 +82,11 @@ function TableContent({ el, record, ctx }) {
   const totalCols = columns.length + (tb.showSeq ? 1 : 0)
   const minRows = Math.max(Number(tb.minRows) || 0, dataRows.length)
   const emptyCount = Math.max(0, minRows - dataRows.length)
-  const totalRows = dataRows.length + emptyCount + (tb.showHeader ? 1 : 0)
-  const rowH = totalRows > 0 ? (el.h - 0.4) / totalRows : 6
+  const rowHeights = measureTableRowHeights(el, record, ctx)
+  let hi = 0
+  const headerH = tb.showHeader ? rowHeights[hi++] || 6 : 6
+  const dataRowHeights = dataRows.map(() => rowHeights[hi++] || 6)
+  const emptyRowHeights = Array.from({ length: emptyCount }).map(() => rowHeights[hi++] || 6)
   const baseWeight = columns.reduce((s, c) => s + (Number(c.width) || 20), 0) + (tb.showSeq ? 10 : 0)
   const border = `0.2mm solid ${st.borderColor || '#D0D3D6'}`
 
@@ -108,7 +111,7 @@ function TableContent({ el, record, ctx }) {
       </colgroup>
       {tb.showHeader && (
         <thead>
-          <tr style={{ height: `${rowH}mm` }}>
+          <tr style={{ height: `${headerH}mm` }}>
             {tb.showSeq && (
               <th style={{ background: st.headerBg || '#F2F3F5', color: st.headerColor || '#1F2329', border, padding: `${st.padding ?? 1.2}mm`, textAlign: 'center', fontWeight: 600, overflow: 'hidden', whiteSpace: 'nowrap' }}>
                 {tb.seqLabel || '序号'}
@@ -136,7 +139,7 @@ function TableContent({ el, record, ctx }) {
       )}
       <tbody>
         {dataRows.map((row, ri) => (
-          <tr key={ri} style={{ height: `${rowH}mm` }}>
+          <tr key={ri} style={{ height: `${dataRowHeights[ri] || 6}mm` }}>
             {tb.showSeq && (
               <td style={{ border, padding: `${st.padding ?? 1.2}mm`, textAlign: 'center', verticalAlign: 'middle', background: st.zebra && ri % 2 === 1 ? '#F9FAFB' : '#FFF' }}>
                 {ri + 1}
@@ -162,7 +165,7 @@ function TableContent({ el, record, ctx }) {
           </tr>
         ))}
         {Array.from({ length: emptyCount }).map((_, i) => (
-          <tr key={`e${i}`} style={{ height: `${rowH}mm` }}>
+          <tr key={`e${i}`} style={{ height: `${emptyRowHeights[i] || 6}mm` }}>
             {Array.from({ length: totalCols }).map((__, ci) => (
               <td
                 key={ci}

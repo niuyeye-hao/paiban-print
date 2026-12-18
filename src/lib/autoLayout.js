@@ -1,4 +1,4 @@
-import { clamp, resolveText, round } from './utils'
+import { clamp, measureTableRowHeights, resolveText, round } from './utils'
 
 const PT_TO_MM = 25.4 / 72
 const ATTACHED_GAP = 1.0
@@ -192,16 +192,45 @@ function estimateTextHeight(el, record, ctx) {
  * 根据真实文字内容调整文本框高度，避免加大字号/收紧行距后文字被裁切。
  * compact=true 时，带边框的矮单元格/备注框会按内容自动收紧或增高；高签批框保持原高度。
  */
+function fitTableHeight(el, record, ctx, compact) {
+  const rows = measureTableRowHeights(el, record, ctx)
+  const total = round(Math.max(6, rows.reduce((a, b) => a + b, 0) + 0.4), 0.1)
+  if (compact) {
+    if (Math.abs(total - el.h) > 0.08) {
+      el.h = total
+      return true
+    }
+  } else if (total > el.h + 0.08) {
+    el.h = total
+    return true
+  }
+  return false
+}
+
 function fitTextHeights(template, record, ctx, options = {}) {
   const { compact = true, compactMaxH = COMPACT_CELL_MAX_H } = options
   const els = template.elements || []
   let changed = false
   els.forEach((el) => {
-    if (!el || el.type !== 'text') return
-    const required = estimateTextHeight(el, record, ctx)
+    if (!el) return
+    if (el.type === 'table') {
+      if (fitTableHeight(el, record, ctx, compact)) changed = true
+      return
+    }
+    if (el.type !== 'text') return
     const st = el.style || {}
     const hasBorder = (Number(st.borderWidth) || 0) > 0
     const isCompact = compact && hasBorder && el.h <= compactMaxH
+    if (isCompact) {
+      // 字号变小时，带边框单元格的内边距也按字号收紧，避免格子显得空而高
+      const fontMm = (Number(st.fontSize) || 10) * PT_TO_MM
+      const maxPad = Math.max(0.6, fontMm * 0.5)
+      if ((Number(st.padding) || 0) > maxPad + 0.05) {
+        st.padding = round(maxPad, 0.1)
+        changed = true
+      }
+    }
+    const required = estimateTextHeight(el, record, ctx)
     if (isCompact) {
       const nextH = round(Math.max(5, required), 0.1)
       if (Math.abs(nextH - el.h) > 0.08) {

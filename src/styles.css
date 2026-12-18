@@ -3075,19 +3075,34 @@ button {
   z-index: 80;
   background: rgba(31, 35, 41, 0.42);
   display: flex;
-  padding: 8px;
+  align-items: center;
+  justify-content: center;
+  padding: 12px;
   box-sizing: border-box;
 }
 
 .tm-modal {
-  flex: 1;
-  min-width: 0;
+  width: 70vw;
+  height: 70vh;
+  min-width: 340px;
+  min-height: 420px;
+  max-width: 1200px;
+  max-height: 820px;
   background: #fff;
   border-radius: 12px;
   display: flex;
   flex-direction: column;
   overflow: hidden;
   box-shadow: 0 8px 32px rgba(0, 0, 0, 0.18);
+}
+
+@media (max-width: 760px) {
+  .tm-modal {
+    width: 92vw;
+    height: 86vh;
+    min-width: 0;
+    min-height: 0;
+  }
 }
 
 .tm-head {

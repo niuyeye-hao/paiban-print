@@ -25,7 +25,7 @@ import { adjustModuleSpacing, adjustLineHeight, scaleTemplateFonts, fitOnePage, 
 import { getTemplateDataset } from './lib/exampleData.js'
 import { TEXT_STYLE, buildBlankTemplate, builtinTemplates, makeElement } from './lib/templates.js'
 import { clamp, downloadJson, round, sigKeyOf, uid } from './lib/utils.js'
-import { loadFeishuTable, watchFeishuEvents } from './lib/feishu.js'
+import { loadFeishuTable, watchFeishuEvents, getFeishuSelectedRecordIds } from './lib/feishu.js'
 
 const STORAGE_KEY = 'paiban.print.templates.v1'
 const STORAGE_VERSION = 5
@@ -333,22 +333,26 @@ export default function App() {
       setCurrentIndex(0)
       return
     }
+    const incomingSelected = (res.selectedRecordIds || []).filter((id) =>
+      list.some((r) => rid(r) === id),
+    )
     if (keepSelection) {
       const prev = selectedIdsRef.current
       const keep = prev.filter((id) => list.some((r) => rid(r) === id))
-      if (keep.length) {
+      if (incomingSelected.length) {
+        setSelectedIds(incomingSelected)
+      } else if (keep.length) {
         setSelectedIds(keep)
-        setCurrentIndex((ci) => (ci < list.length ? ci : 0))
       } else {
         setSelectedIds([rid(list[0])])
-        setCurrentIndex(0)
       }
+      setCurrentIndex((ci) => (ci < list.length ? ci : 0))
       return
     }
     const targetId = selectedRecordId || rid(list[0])
     const idx = Math.max(0, list.findIndex((r) => rid(r) === targetId))
     setCurrentIndex(idx)
-    setSelectedIds([rid(list[idx])])
+    setSelectedIds(incomingSelected.length ? incomingSelected : [rid(list[idx])])
   }, [])
 
   // 首次读取飞书多维表格数据；独立网页环境使用演示数据
@@ -417,12 +421,17 @@ export default function App() {
       onSelection: (sel) => {
         if (cancelled) return
         const recordId = sel?.recordId
-        if (!recordId) return
-        const idx = recordsRef.current.findIndex((r) => rid(r) === recordId)
-        if (idx >= 0) {
-          setCurrentIndex(idx)
-          if (selectedIdsRef.current.length <= 1) setSelectedIds([recordId])
+        if (recordId) {
+          const idx = recordsRef.current.findIndex((r) => rid(r) === recordId)
+          if (idx >= 0) setCurrentIndex(idx)
         }
+        // 读取当前视图多选（勾选）记录，支持一次打印多行
+        getFeishuSelectedRecordIds().then((ids) => {
+          if (cancelled) return
+          const valid = (ids || []).filter((id) => recordsRef.current.some((r) => rid(r) === id))
+          if (valid.length) setSelectedIds(valid)
+          else if (recordId && selectedIdsRef.current.length <= 1) setSelectedIds([recordId])
+        })
       },
       onDataChange: reload,
     }).then((fn) => {
@@ -1432,6 +1441,20 @@ export default function App() {
     setSelectedIds(records.map((r) => rid(r)))
   }, [records])
   const selectNoneRecords = useCallback(() => setSelectedIds([]), [])
+
+  // 切到「选中行」时主动刷新飞书当前视图勾选的记录
+  useEffect(() => {
+    if (data.source !== 'feishu' || printScope !== 'selected') return undefined
+    let cancelled = false
+    getFeishuSelectedRecordIds().then((ids) => {
+      if (cancelled) return
+      const valid = (ids || []).filter((id) => records.some((r) => rid(r) === id))
+      if (valid.length) setSelectedIds(valid)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [data.source, printScope, records])
 
   const previewRecords = useMemo(() => {
     if (!records.length) return [{}]

@@ -176,10 +176,11 @@ async function loadFeishuTableInner() {
   const { table, total } = await resolveTable(bitable)
   if (!table) return { ok: false, error: '未找到可用的数据表' }
 
-  const [meta, fieldMetaList, selection] = await Promise.all([
+  const [meta, fieldMetaList, selection, activeView] = await Promise.all([
     withTimeout(table.getMeta(), 2500, 'meta-timeout').catch(() => ({ name: '当前数据表' })),
     withTimeout(table.getFieldMetaList(), 4000, 'field-meta-timeout').catch(() => []),
     withTimeout(bitable.base.getSelection(), 1500, 'selection-timeout').catch(() => null),
+    withTimeout(bitable.base.getActiveView(), 1500, 'view-timeout').catch(() => null),
   ])
 
   const fields = (fieldMetaList || []).map((f) => ({
@@ -195,6 +196,21 @@ async function loadFeishuTableInner() {
     if (matched) selectedRecordId = selection.recordId
   }
 
+  // 读取视图里多选（勾选）的记录 id 列表
+  let selectedRecordIds = []
+  if (activeView && typeof activeView.getSelectedRecordIdList === 'function') {
+    try {
+      const ids = await withTimeout(activeView.getSelectedRecordIdList(), 2500, 'selected-timeout')
+      if (Array.isArray(ids)) {
+        const idSet = new Set(records.map((r) => r.__recordId))
+        selectedRecordIds = ids.filter((id) => idSet.has(id))
+      }
+    } catch (e) {
+      selectedRecordIds = []
+    }
+  }
+  if (!selectedRecordIds.length && selectedRecordId) selectedRecordIds = [selectedRecordId]
+
   return {
     ok: true,
     source: 'feishu',
@@ -204,6 +220,24 @@ async function loadFeishuTableInner() {
     records,
     totalRecords: Math.max(total || 0, fetchedTotal || 0, records.length),
     selectedRecordId,
+    selectedRecordIds,
+  }
+}
+
+/**
+ * 实时读取当前视图里多选（勾选）的记录 id 列表。
+ */
+export async function getFeishuSelectedRecordIds() {
+  if (!isFeishuEnv()) return []
+  try {
+    const bitable = await getBitable()
+    if (!bitable) return []
+    const view = await withTimeout(bitable.base.getActiveView(), 1800, 'view-timeout').catch(() => null)
+    if (!view || typeof view.getSelectedRecordIdList !== 'function') return []
+    const ids = await withTimeout(view.getSelectedRecordIdList(), 1800, 'selected-timeout')
+    return Array.isArray(ids) ? ids : []
+  } catch (e) {
+    return []
   }
 }
 

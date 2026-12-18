@@ -1147,7 +1147,7 @@ export default function App() {
 
   const handlePrint = useCallback(() => {
     const prevTitle = document.title
-    const fileName = (activeTemplate?.name || '大族智能排版打印').replace(/[\\/:*?"<>|]/g, '_')
+    const fileName = (activeTemplate?.name || '大族智排').replace(/[\\/:*?"<>|]/g, '_')
     document.title = fileName
     const fire = () => {
       window.print()

@@ -25,7 +25,7 @@ import { adjustModuleSpacing, adjustLineHeight, scaleTemplateFonts, fitOnePage, 
 import { getTemplateDataset } from './lib/exampleData.js'
 import { TEXT_STYLE, buildBlankTemplate, builtinTemplates, makeElement } from './lib/templates.js'
 import { clamp, downloadJson, round, sigKeyOf, uid } from './lib/utils.js'
-import { loadFeishuTable, watchFeishuEvents, getFeishuSelectedRecordIds } from './lib/feishu.js'
+import { loadFeishuTable, watchFeishuEvents, getFeishuSelectedRecordIds, getFeishuUserProfile } from './lib/feishu.js'
 
 const STORAGE_KEY = 'paiban.print.templates.v1'
 const STORAGE_VERSION = 5
@@ -37,12 +37,16 @@ function loadProfile() {
   try {
     const parsed = JSON.parse(localStorage.getItem(PROFILE_KEY) || 'null')
     if (parsed && typeof parsed === 'object') {
-      return { name: parsed.name || '企业用户', avatar: parsed.avatar || '' }
+      return {
+        name: parsed.name || '企业用户',
+        avatar: parsed.avatar || '',
+        company: parsed.company || '',
+      }
     }
   } catch (e) {
     // ignore
   }
-  return { name: '企业用户', avatar: '' }
+  return { name: '企业用户', avatar: '', company: '' }
 }
 
 function loadUsage() {
@@ -262,6 +266,41 @@ export default function App() {
   const [userModalOpen, setUserModalOpen] = useState(false)
   const [profile, setProfile] = useState(loadProfile)
   const [usage, setUsage] = useState(loadUsage)
+
+  useEffect(() => {
+    let cancelled = false
+    getFeishuUserProfile()
+      .then((info) => {
+        if (cancelled || !info) return
+        setProfile((p) => {
+          const next = { ...p }
+          let changed = false
+          if (info.name && (!p.name || p.name === '企业用户')) {
+            next.name = info.name
+            changed = true
+          }
+          if (info.avatar && !p.avatar) {
+            next.avatar = info.avatar
+            changed = true
+          }
+          if (info.company && !p.company) {
+            next.company = info.company
+            changed = true
+          }
+          if (!changed) return p
+          try {
+            localStorage.setItem(PROFILE_KEY, JSON.stringify(next))
+          } catch (e) {
+            // ignore
+          }
+          return next
+        })
+      })
+      .catch(() => {})
+    return () => {
+      cancelled = true
+    }
+  }, [])
   const [zoom, setZoom] = useState(0.9)
   const [previewZoom, setPreviewZoom] = useState(0.9)
   const [toastMsg, setToastMsg] = useState('')
@@ -1791,6 +1830,8 @@ export default function App() {
                   onSpacingChange={handleSpacingChange}
                   onFontScale={handleFontScale}
                   onLineHeightChange={handleLineHeightChange}
+                  logoKey={doc.logoKey || DEFAULT_LOGO_KEY}
+                  onChangeLogo={changeBrandLogo}
                   sealImage={doc.sealImage || ''}
                   onImportSeal={() => pickSeal()}
                   onOpenSignFlow={() => setSignFlowOpen(true)}
@@ -2069,7 +2110,6 @@ export default function App() {
             signers: (doc.signers || []).length,
             records: records.length,
           }}
-          brand={getBrandLogo(doc.logoKey)}
           onClose={() => setUserModalOpen(false)}
           onToast={toast}
         />

@@ -1,6 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react'
 import Icon from './Icon'
-import LogoPicker from './LogoPicker'
 import { recordLabel } from '../lib/utils'
 
 export default function TopBar({
@@ -86,7 +85,6 @@ export default function TopBar({
           <span className="dot" />
           {source === 'feishu' ? '已连接飞书表格' : source === 'error' ? '数据未连接' : '演示数据'}
         </span>
-        <LogoPicker value={logoKey} onChange={onChangeLogo} />
       </div>
 
       <div className="tb-center">

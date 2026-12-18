@@ -244,6 +244,50 @@ export async function getFeishuSelectedRecordIds() {
 }
 
 /**
+ * 尝试读取当前飞书用户/企业信息（不同版本插件开放的字段可能不同）。
+ */
+export async function getFeishuUserProfile() {
+  if (!isFeishuEnv()) return null
+  try {
+    const bitable = await getBitable()
+    const bridge = bitable?.bridge
+    if (!bridge) return null
+    const out = { userId: '', tenantKey: '', name: '', avatar: '', company: '' }
+    try {
+      const uidFn = bridge.getBaseUserId || bridge.getUserId
+      if (typeof uidFn === 'function') {
+        out.userId = (await withTimeout(uidFn.call(bridge), 1500, 'uid-timeout')) || ''
+      }
+    } catch (e) {
+      // ignore
+    }
+    try {
+      if (typeof bridge.getTenantKey === 'function') {
+        out.tenantKey = (await withTimeout(bridge.getTenantKey(), 1500, 'tid-timeout')) || ''
+      }
+    } catch (e) {
+      // ignore
+    }
+    for (const fnName of ['getUserInfo', 'getUserProfile', 'getCurrentUser']) {
+      if (typeof bridge[fnName] !== 'function') continue
+      try {
+        const info = await withTimeout(bridge[fnName](), 1500, 'uinfo-timeout')
+        const src = info?.userInfo || info?.data || info || {}
+        out.name = src.name || src.nickName || src.nick_name || src.en_name || out.name
+        out.avatar = src.avatarUrl || src.avatar_url || src.avatar || out.avatar
+        out.company = src.tenantName || src.tenant_name || src.companyName || src.company || out.company
+        if (out.name || out.avatar || out.company) break
+      } catch (e) {
+        // ignore
+      }
+    }
+    return out
+  } catch (e) {
+    return null
+  }
+}
+
+/**
  * 监听飞书多维表格事件：选中记录、数据表切换、字段/记录/视图变化。
  * 返回取消监听函数。
  */

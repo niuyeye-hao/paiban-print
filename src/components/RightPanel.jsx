@@ -1,6 +1,7 @@
 import React, { useRef } from 'react'
 import Icon from './Icon'
 import { ELEMENT_LABELS, PAGE_PRESETS } from '../lib/templates'
+import { BRAND_LOGOS, isBrandLogoSrc } from '../data/brand'
 
 function Row({ label, children, tip }) {
   return (
@@ -86,11 +87,14 @@ export default function RightPanel({
   onSpacingChange,
   onFontScale,
   onLineHeightChange,
+  logoKey,
+  onChangeLogo,
   sealImage,
   onImportSeal,
   onOpenSignFlow,
 }) {
   const fileRef = useRef(null)
+  const logoFileRef = useRef(null)
 
   if (!selectedEl) {
     const page = template.page
@@ -416,6 +420,51 @@ export default function RightPanel({
 
         {el.type === 'image' && (
           <>
+            {(isBrandLogoSrc(el.src) || el.logo) && (
+              <Section title="公司 Logo" right={<span className="rp-auto-tip">点击切换或上传</span>}>
+                <div className="logo-preset-grid">
+                  {BRAND_LOGOS.map((logo) => (
+                    <button
+                      key={logo.key}
+                      type="button"
+                      className={`logo-preset-item ${el.src === logo.src ? 'active' : ''}`}
+                      onClick={() => {
+                        onChangeLogo?.(logo.key)
+                        update({ src: logo.src, logo: true })
+                      }}
+                      title={logo.company || logo.name}
+                    >
+                      <span className="logo-preset-img">
+                        <img src={logo.src} alt={logo.name} />
+                      </span>
+                      <span className="logo-preset-name">{logo.name}</span>
+                    </button>
+                  ))}
+                </div>
+                <button className="btn btn-ghost btn-block" onClick={() => logoFileRef.current?.click()}>
+                  <Icon name="upload" size={13} />
+                  上传自定义 Logo
+                </button>
+                <input
+                  ref={logoFileRef}
+                  type="file"
+                  accept="image/*"
+                  hidden
+                  onChange={(e) => {
+                    const f = e.target.files?.[0]
+                    if (!f) return
+                    if (!f.type.startsWith('image/')) return
+                    const reader = new FileReader()
+                    reader.onload = () => update({ src: String(reader.result || ''), logo: true })
+                    reader.readAsDataURL(f)
+                    e.target.value = ''
+                  }}
+                />
+                <div className="hint-line">
+                  选择预制 Logo 会同步替换模板中的公司 Logo；上传自定义 Logo 仅替换当前 Logo。
+                </div>
+              </Section>
+            )}
             <Section title="图片">
               <Row label="上传">
                 <button className="btn btn-ghost btn-sm" onClick={() => fileRef.current?.click()}>

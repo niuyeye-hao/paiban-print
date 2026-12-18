@@ -1,6 +1,5 @@
 import React, { useState } from 'react'
 import Icon from './Icon'
-import LogoPicker from './LogoPicker'
 import { Sheet } from './PrintSheet'
 import TemplateModal from './TemplateModal'
 import { PAGE_PRESETS } from '../lib/templates'
@@ -101,7 +100,6 @@ export default function SidebarView({
           <Icon name="page" size={15} />
         </span>
         <span className="sb-brand-name">大族智排</span>
-        <LogoPicker value={logoKey} onChange={onChangeLogo} variant="sidebar" />
         <span className="sb-head-spacer" />
         {loadingData && <span className="sb-loading">正在连接数据…</span>}
         {onOpenUser && (

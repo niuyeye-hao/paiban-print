@@ -1,9 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react'
 import Icon from './Icon'
 
-export default function UserModal({ profile, onChangeProfile, usage, counts, brand, onClose, onToast }) {
+export default function UserModal({ profile, onChangeProfile, usage, counts, onClose, onToast }) {
   const fileRef = useRef(null)
   const [nameDraft, setNameDraft] = useState(profile?.name || '')
+  const [companyDraft, setCompanyDraft] = useState(profile?.company || '')
 
   useEffect(() => {
     const onKey = (e) => {
@@ -16,6 +17,10 @@ export default function UserModal({ profile, onChangeProfile, usage, counts, bra
   useEffect(() => {
     setNameDraft(profile?.name || '')
   }, [profile?.name])
+
+  useEffect(() => {
+    setCompanyDraft(profile?.company || '')
+  }, [profile?.company])
 
   const handleAvatar = (e) => {
     const file = e.target.files?.[0]
@@ -42,6 +47,12 @@ export default function UserModal({ profile, onChangeProfile, usage, counts, bra
     const name = nameDraft.trim() || '企业用户'
     setNameDraft(name)
     if (name !== profile?.name) onChangeProfile?.({ name })
+  }
+
+  const commitCompany = () => {
+    const company = companyDraft.trim()
+    setCompanyDraft(company)
+    if (company !== (profile?.company || '')) onChangeProfile?.({ company })
   }
 
   const displayName = profile?.name || '企业用户'
@@ -103,10 +114,25 @@ export default function UserModal({ profile, onChangeProfile, usage, counts, bra
                     }
                   }}
                 />
-                <span className="user-org-tag">{brand?.name || '本企业成员'}</span>
+              </div>
+              <div className="user-company-row">
+                <span className="user-company-label">所属企业</span>
+                <input
+                  className="user-company-input"
+                  value={companyDraft}
+                  placeholder="点击填写企业名称"
+                  onChange={(e) => setCompanyDraft(e.target.value)}
+                  onBlur={commitCompany}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault()
+                      e.currentTarget.blur()
+                    }
+                  }}
+                />
               </div>
               <div className="user-profile-hint">
-                {brand?.company ? `${brand.company} · ` : ''}点击头像可更换，姓名可直接修改并自动保存
+                飞书插件暂未开放姓名/企业接口，可在此填写并自动保存；点击头像可更换
               </div>
             </div>
           </div>
@@ -118,7 +144,7 @@ export default function UserModal({ profile, onChangeProfile, usage, counts, bra
             </div>
             <div className="user-plan-main">
               <div className="user-plan-title">
-                {brand?.company || brand?.name || '本企业'} · 尊享版 · 不限制使用次数
+                {profile?.company || '本企业'} · 尊享版 · 不限制使用次数
               </div>
               <div className="user-plan-desc">
                 本企业成员均可使用全部模板、模块、批量签单与飞书通知功能，不限制打印、导出和签单次数。

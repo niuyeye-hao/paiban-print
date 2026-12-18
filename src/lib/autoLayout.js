@@ -463,6 +463,54 @@ export function perfectLayout(template, options = {}) {
   return { template: tpl, scale }
 }
 
+/**
+ * 按页边距（mm）将全部内容等比缩放并放入页边距框内，背景元素保持不动。
+ */
+export function applyPageMargin(template, marginMm) {
+  const page = template?.page
+  if (!page) return template
+  const m = Math.max(0, Math.min(Number(marginMm) || 0, Math.min(page.width, page.height) / 3))
+  const els = template.elements || []
+  const content = els.filter((el) => el && !isBackgroundElement(el, page))
+  if (!content.length) return template
+  const bbox = getBounds(content)
+  if (bbox.w <= 0.1 || bbox.h <= 0.1) return template
+  const availW = Math.max(10, page.width - m * 2)
+  const availH = Math.max(10, page.height - m * 2)
+  const scale = Math.max(0.4, Math.min(1.5, Math.min(availW / bbox.w, availH / bbox.h)))
+  const contentW = bbox.w * scale
+  const offsetX = m + (availW - contentW) / 2 - bbox.minX * scale
+  const offsetY = m - bbox.minY * scale
+  const nextEls = els.map((el) => {
+    if (!el) return el
+    if (isBackgroundElement(el, page)) return el
+    const next = {
+      ...el,
+      x: round((Number(el.x) || 0) * scale + offsetX, 0.1),
+      y: round((Number(el.y) || 0) * scale + offsetY, 0.1),
+      w: round(Math.max(1, (Number(el.w) || 0) * scale), 0.1),
+      h: round(Math.max(1, (Number(el.h) || 0) * scale), 0.1),
+    }
+    if (el.style) {
+      const st = { ...el.style }
+      if (st.fontSize) st.fontSize = round(Math.max(5, st.fontSize * scale), 0.5)
+      if (st.borderWidth) st.borderWidth = round(Math.max(0.1, st.borderWidth * scale), 0.1)
+      if (st.padding) st.padding = round(st.padding * scale, 0.1)
+      if (st.radius) st.radius = round(st.radius * scale, 0.1)
+      if (st.letterSpacing) st.letterSpacing = round(st.letterSpacing * scale, 0.1)
+      next.style = st
+    }
+    if (el.table?.style) {
+      const ts = { ...el.table.style }
+      if (ts.fontSize) ts.fontSize = round(Math.max(5, ts.fontSize * scale), 0.5)
+      if (ts.padding) ts.padding = round(ts.padding * scale, 0.1)
+      next.table = { ...el.table, style: ts }
+    }
+    return next
+  })
+  return { ...template, elements: nextEls }
+}
+
 export function getAutoLayoutSummary(template) {
   const els = template?.elements || []
   const bbox = getBounds(els)

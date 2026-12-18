@@ -21,7 +21,7 @@ import {
 import { SCENARIO_CATEGORIES } from './lib/scenarioTemplates.js'
 import { buildModuleElements, getModuleBounds } from './lib/modules.js'
 import { adaptTemplateToData } from './lib/adaptTemplate.js'
-import { adjustModuleSpacing, adjustLineHeight, scaleTemplateFonts, fitOnePage, perfectLayout } from './lib/autoLayout.js'
+import { adjustModuleSpacing, adjustLineHeight, scaleTemplateFonts, fitOnePage, perfectLayout, applyPageMargin } from './lib/autoLayout.js'
 import { getTemplateDataset } from './lib/exampleData.js'
 import { TEXT_STYLE, buildBlankTemplate, builtinTemplates, makeElement } from './lib/templates.js'
 import { clamp, downloadJson, round, sigKeyOf, uid } from './lib/utils.js'
@@ -620,6 +620,20 @@ export default function App() {
       updateActive((t) => ({ ...t, page: { ...t.page, ...patch } }))
     },
     [updateActive],
+  )
+
+  const changeMargin = useCallback(
+    (preset, customMm) => {
+      const map = { 无: 0, 窄: 6, 标准: 12, 宽: 18 }
+      const raw = preset === '自定义' ? Number(customMm) : map[preset]
+      const mm = Math.max(0, Math.min(Number.isFinite(raw) ? raw : 10, 60))
+      updateActive((t) => {
+        const next = applyPageMargin(t, mm)
+        return { ...next, page: { ...next.page, marginPreset: preset, margin: mm } }
+      })
+      toast(preset === '自定义' ? `已应用自定义边距 ${mm}mm` : `已应用「${preset}」边距（${mm}mm）`)
+    },
+    [updateActive, toast],
   )
 
   const updateTemplateMeta = useCallback(
@@ -1788,6 +1802,7 @@ export default function App() {
               onPrint={handlePrint}
               onDownload={handleDownload}
               onUpdatePage={updatePage}
+              onChangeMargin={changeMargin}
               onRenameTemplate={(name) => updateTemplateMeta({ name })}
               onSign={openSign}
               onRefreshData={refreshData}

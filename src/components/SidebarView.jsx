@@ -41,6 +41,7 @@ export default function SidebarView({
   onPrint,
   onDownload,
   onUpdatePage,
+  onChangeMargin,
   onRenameTemplate,
   onSign,
   onRefreshData,
@@ -60,10 +61,14 @@ export default function SidebarView({
 }) {
   const [menuOpen, setMenuOpen] = useState(false)
   const [pickerOpen, setPickerOpen] = useState(false)
-  const [marginPreset, setMarginPreset] = useState('自定义')
+  const page = template.page
+  const marginPreset = page.marginPreset || '自定义'
+  const [customMargin, setCustomMargin] = useState(() => {
+    const m = Number(page.margin)
+    return Number.isFinite(m) && m > 0 ? m : 10
+  })
   const [downloadChecked, setDownloadChecked] = useState(true)
   const [attachChecked, setAttachChecked] = useState(false)
-  const page = template.page
   const landscape = page.width > page.height
   const shortSide = Math.min(page.width, page.height)
   const longSide = Math.max(page.width, page.height)
@@ -223,17 +228,42 @@ export default function SidebarView({
           </div>
           <div className="sb-field sb-field-margin">
             <span className="sb-field-label">边距</span>
-            <select
-              className="select-input sb-select"
-              value={marginPreset}
-              onChange={(e) => setMarginPreset(e.target.value)}
-            >
-              {MARGIN_OPTIONS.map((v) => (
-                <option key={v} value={v}>
-                  {v}
-                </option>
-              ))}
-            </select>
+            <div className="sb-margin-ctl">
+              <select
+                className="select-input sb-select"
+                value={marginPreset}
+                onChange={(e) => {
+                  const v = e.target.value
+                  if (v === '自定义') onChangeMargin?.('自定义', customMargin || 10)
+                  else onChangeMargin?.(v)
+                }}
+              >
+                {MARGIN_OPTIONS.map((v) => (
+                  <option key={v} value={v}>
+                    {v}
+                  </option>
+                ))}
+              </select>
+              {marginPreset === '自定义' && (
+                <span className="sb-margin-custom">
+                  <input
+                    type="number"
+                    className="sb-margin-num"
+                    min={0}
+                    max={40}
+                    step={1}
+                    value={customMargin}
+                    onChange={(e) => setCustomMargin(Number(e.target.value) || 0)}
+                    onBlur={() => onChangeMargin?.('自定义', customMargin)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') e.currentTarget.blur()
+                    }}
+                    title="自定义边距（mm）"
+                  />
+                  <span className="sb-margin-unit">mm</span>
+                </span>
+              )}
+            </div>
           </div>
         </div>
 

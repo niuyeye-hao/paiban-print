@@ -4924,3 +4924,44 @@ button {
     padding: 2px;
   }
 }
+
+.sb-margin-ctl {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  min-width: 0;
+}
+
+.sb-margin-ctl .sb-select {
+  min-width: 0;
+  flex: 1;
+}
+
+.sb-margin-custom {
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+  flex-shrink: 0;
+}
+
+.sb-margin-num {
+  width: 34px;
+  height: 26px;
+  padding: 0 2px;
+  border: 1px solid #e5e6eb;
+  border-radius: 6px;
+  font-size: 10.5px;
+  color: #1f2329;
+  text-align: center;
+  background: #fff;
+}
+
+.sb-margin-num:focus {
+  outline: none;
+  border-color: #3370ff;
+}
+
+.sb-margin-unit {
+  font-size: 9.5px;
+  color: #8a919f;
+}

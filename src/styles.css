@@ -3426,3 +3426,144 @@ button {
 .tm-empty-desc {
   font-size: 11px;
 }
+
+/* ===== 公司 Logo 切换 ===== */
+.logo-picker {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.logo-picker-btn {
+  height: 34px;
+  padding: 0 8px;
+  border: 1px solid #e5e6eb;
+  border-radius: 8px;
+  background: #fff;
+  color: #8a919f;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+  transition: border-color 0.15s, background 0.15s;
+}
+
+.logo-picker-btn:hover {
+  border-color: #3370ff;
+  background: #f5f8ff;
+}
+
+.logo-picker-btn img {
+  display: block;
+  height: 22px;
+  width: auto;
+  max-width: 96px;
+  object-fit: contain;
+}
+
+.logo-picker.sidebar .logo-picker-btn {
+  height: 30px;
+  padding: 0 6px;
+}
+
+.logo-picker.sidebar .logo-picker-btn img {
+  height: 20px;
+  max-width: 84px;
+}
+
+.logo-picker-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  width: 292px;
+  max-width: calc(100vw - 20px);
+  padding: 8px;
+  background: #fff;
+  border: 1px solid #e5e6eb;
+  border-radius: 10px;
+  box-shadow: 0 10px 30px rgba(31, 35, 41, 0.14);
+  z-index: 80;
+}
+
+.logo-picker.sidebar .logo-picker-menu {
+  left: auto;
+  right: 0;
+}
+
+.logo-picker-title {
+  padding: 4px 6px 6px;
+  font-size: 11px;
+  color: #8a919f;
+}
+
+.logo-option {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  border-radius: 8px;
+  padding: 8px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  text-align: left;
+  color: #1f2329;
+  cursor: pointer;
+}
+
+.logo-option:hover {
+  background: #f5f6f7;
+}
+
+.logo-option.active {
+  background: #f0f5ff;
+}
+
+.logo-option-img {
+  width: 94px;
+  height: 38px;
+  flex-shrink: 0;
+  padding: 4px;
+  border: 1px solid #eef0f3;
+  border-radius: 6px;
+  background: #fff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.logo-option-img img {
+  display: block;
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+}
+
+.logo-option-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.logo-option-name {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.logo-option-company {
+  font-size: 10.5px;
+  color: #8a919f;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.logo-picker-hint {
+  margin-top: 4px;
+  padding: 8px 6px 2px;
+  border-top: 1px solid #f0f1f3;
+  font-size: 10.5px;
+  color: #9aa1ad;
+}

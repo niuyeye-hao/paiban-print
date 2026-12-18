@@ -3,6 +3,7 @@ import Icon from './Icon'
 import { Sheet } from './PrintSheet'
 import { SCENARIO_CATEGORIES } from '../lib/scenarioTemplates'
 import { getDemoDataset } from '../data/demo'
+import { applyBrandLogoToTemplate } from '../data/brand'
 
 const PX_PER_MM = 96 / 25.4
 
@@ -118,6 +119,7 @@ export default function TemplateModal({
   onGenerateFromFields,
   onGenerateViewTemplate,
   onToast,
+  logoKey,
 }) {
   const [tab, setTab] = useState('create')
   const [query, setQuery] = useState('')
@@ -141,7 +143,7 @@ export default function TemplateModal({
             const ds = getDemoDataset(sc.dataset || 'inventory')
             return {
               key: sc.id,
-              template: sc,
+              template: applyBrandLogoToTemplate(sc, logoKey),
               source: 'scenario',
               category: c.label,
               record: ds.records[0] || {},
@@ -149,7 +151,7 @@ export default function TemplateModal({
             }
           }),
       ),
-    [],
+    [logoKey],
   )
 
   const myItems = useMemo(

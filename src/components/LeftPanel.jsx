@@ -5,6 +5,7 @@ import { ELEMENT_META } from '../lib/templates'
 import { SCENARIO_CATEGORIES, scenarioTemplateCount } from '../lib/scenarioTemplates'
 import { MODULE_CATEGORIES } from '../lib/modules'
 import { getDemoDataset } from '../data/demo'
+import { applyBrandLogoToTemplate } from '../data/brand'
 import { recordLabel, sigKeyOf } from '../lib/utils'
 
 function TemplateThumb({ template, record, records }) {
@@ -63,6 +64,7 @@ export default function LeftPanel({
   onInsertModule,
   onRefreshData,
   onCollapse,
+  logoKey,
 }) {
   const fileRef = useRef(null)
   const [keyword, setKeyword] = useState('')
@@ -285,7 +287,11 @@ export default function LeftPanel({
                       className={`tpl-card sc-card ${claimed ? 'claimed' : ''}`}
                       onClick={() => onUseScenarioTemplate(sc)}
                     >
-                      <TemplateThumb template={sc} record={ds.records[0]} records={ds.records} />
+                      <TemplateThumb
+                        template={applyBrandLogoToTemplate(sc, logoKey)}
+                        record={ds.records[0]}
+                        records={ds.records}
+                      />
                       <div className="tpl-meta">
                         <div className="tpl-name" title={sc.name}>
                           {sc.name}

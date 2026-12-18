@@ -8,14 +8,21 @@ import SignaturePad from './components/SignaturePad.jsx'
 import PrintRoot, { Sheet, getRenderPages } from './components/PrintSheet.jsx'
 import Icon from './components/Icon.jsx'
 import { getDemoDataset } from './data/demo.js'
-import { HANS_LASER_LOGO } from './data/brand.js'
+import {
+  DEFAULT_LOGO_KEY,
+  HANS_LASER_LOGO,
+  applyBrandLogoToElements,
+  applyBrandLogoToTemplate,
+  applyBrandLogoToTemplates,
+  getBrandLogo,
+} from './data/brand.js'
 import { SCENARIO_CATEGORIES } from './lib/scenarioTemplates.js'
 import { TEXT_STYLE, buildBlankTemplate, builtinTemplates, makeElement } from './lib/templates.js'
 import { clamp, downloadJson, round, uid } from './lib/utils.js'
 import { loadFeishuTable, watchFeishuEvents } from './lib/feishu.js'
 
 const STORAGE_KEY = 'paiban.print.templates.v1'
-const STORAGE_VERSION = 3
+const STORAGE_VERSION = 4
 const PX_PER_MM = 96 / 25.4
 
 function rid(rec) {
@@ -53,6 +60,7 @@ function useViewportWidth() {
 }
 
 function migrateStoredTemplates(parsed) {
+  const logoKey = getBrandLogo(parsed.logoKey) ? parsed.logoKey : DEFAULT_LOGO_KEY
   const freshBuiltins = builtinTemplates()
   const builtinById = new Map(freshBuiltins.map((t) => [t.id, t]))
   const freshScenarios = new Map(
@@ -84,7 +92,11 @@ function migrateStoredTemplates(parsed) {
       }),
     }
   })
-  return { templates, activeId: parsed.activeId }
+  return {
+    templates: applyBrandLogoToTemplates(templates, logoKey),
+    activeId: parsed.activeId,
+    logoKey,
+  }
 }
 
 function loadInitialDoc() {
@@ -97,14 +109,15 @@ function loadInitialDoc() {
         const activeId = migrated.templates.some((t) => t.id === migrated.activeId)
           ? migrated.activeId
           : migrated.templates[0].id
-        return { templates: migrated.templates, activeId }
+        const logoKey = getBrandLogo(migrated.logoKey) ? migrated.logoKey : DEFAULT_LOGO_KEY
+        return { templates: migrated.templates, activeId, logoKey }
       }
     }
   } catch (e) {
     // ignore broken cache
   }
   const templates = builtinTemplates()
-  return { templates, activeId: templates[0].id }
+  return { templates, activeId: templates[0].id, logoKey: DEFAULT_LOGO_KEY }
 }
 
 function useDocHistory(initial) {
@@ -212,11 +225,19 @@ export default function App() {
   // 自动保存
   useEffect(() => {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify({ version: STORAGE_VERSION, templates, activeId: doc.activeId }))
+      localStorage.setItem(
+        STORAGE_KEY,
+        JSON.stringify({
+          version: STORAGE_VERSION,
+          templates,
+          activeId: doc.activeId,
+          logoKey: doc.logoKey || DEFAULT_LOGO_KEY,
+        }),
+      )
     } catch (e) {
       // 存储空间不足时忽略
     }
-  }, [templates, doc.activeId])
+  }, [templates, doc.activeId, doc.logoKey])
 
   const applyFeishuResult = useCallback((res, opts = {}) => {
     const { keepSelection = false, selectedRecordId = null } = opts
@@ -430,6 +451,20 @@ export default function App() {
     [history, templates, doc.activeId, data.source, applyDemoDataset, isNarrow],
   )
 
+  const changeBrandLogo = useCallback(
+    (key) => {
+      const logo = getBrandLogo(key)
+      if (!logo || logo.key === (doc.logoKey || DEFAULT_LOGO_KEY)) return
+      history.update((d) => ({
+        ...d,
+        logoKey: logo.key,
+        templates: applyBrandLogoToTemplates(d.templates, logo.key),
+      }))
+      toast(`已切换公司 Logo：${logo.name}`)
+    },
+    [history, doc.logoKey, toast],
+  )
+
   // 切换模板后自动适配缩放
   const fitZoom = useCallback(() => {
     const vp = viewportRef.current
@@ -522,7 +557,7 @@ export default function App() {
       const modW = mod.width || 178
       const modH = mod.height || 30
       const scale = Math.min(1, (page.width - 24) / modW)
-      const els = mod.build()
+      const els = applyBrandLogoToElements(mod.build(), doc.logoKey)
       const offsetX = round((page.width - modW * scale) / 2, 0.5)
       const count = activeTemplate.elements.length
       const maxY = Math.max(2, page.height - modH * scale - 2)
@@ -554,7 +589,7 @@ export default function App() {
       }
       toast(`已添加模块「${mod.name}」（${placed.length} 个元素）`)
     },
-    [activeTemplate, updateActive, isNarrow, toast],
+    [activeTemplate, updateActive, isNarrow, toast, doc.logoKey],
   )
 
   const insertField = useCallback(
@@ -730,7 +765,7 @@ export default function App() {
 
   const importTemplate = useCallback(
     (tpl) => {
-      const copy = structuredClone(tpl)
+      const copy = applyBrandLogoToTemplate(structuredClone(tpl), doc.logoKey)
       copy.id = uid('tpl')
       copy.builtin = false
       delete copy.scenarioId
@@ -741,7 +776,7 @@ export default function App() {
       setSelectedElementId(null)
       toast(`已导入模板「${copy.name}」`)
     },
-    [history, toast, data.source, applyDemoDataset],
+    [history, toast, data.source, applyDemoDataset, doc.logoKey],
   )
 
   const useScenarioTemplate = useCallback(
@@ -760,7 +795,7 @@ export default function App() {
         toast(`已切换到「${existing.name}」`)
         return
       }
-      const copy = structuredClone(sc)
+      const copy = applyBrandLogoToTemplate(structuredClone(sc), doc.logoKey)
       copy.id = uid('tpl')
       copy.builtin = false
       copy.scenarioId = sc.id
@@ -771,7 +806,7 @@ export default function App() {
       if (isNarrow) setLeftOpen(false)
       toast(`已添加场景模板「${copy.name}」`)
     },
-    [templates, selectTemplate, history, data.source, applyDemoDataset, toast, isNarrow],
+    [templates, selectTemplate, history, data.source, applyDemoDataset, toast, isNarrow, doc.logoKey],
   )
 
   const generateFromFields = useCallback(() => {
@@ -1052,6 +1087,8 @@ export default function App() {
             onRedo={history.redo}
             onPrint={handlePrint}
             source={data.source === 'feishu' && data.error ? 'error' : data.source}
+            logoKey={doc.logoKey || DEFAULT_LOGO_KEY}
+            onChangeLogo={changeBrandLogo}
           />
         )}
 
@@ -1099,6 +1136,7 @@ export default function App() {
               if (isNarrow) setLeftOpen(false)
               else setLeftCollapsed(true)
             }}
+            logoKey={doc.logoKey || DEFAULT_LOGO_KEY}
             />
           </div>
 
@@ -1250,6 +1288,8 @@ export default function App() {
               onGenerateFromFields={generateFromFields}
               onGenerateViewTemplate={generateViewTemplate}
               onToast={toast}
+              logoKey={doc.logoKey || DEFAULT_LOGO_KEY}
+              onChangeLogo={changeBrandLogo}
             />
           ) : (
             <main className="preview-viewport">

@@ -18,7 +18,7 @@ function resolveCompany(tenantKey, fallback) {
 }
 
 export default function AuthGate({ onAuthed, onSkip }) {
-  const [step, setStep] = useState('choose')
+  const [step] = useState('authorize')
   const [profile, setProfile] = useState(() => {
     const next = { name: '飞书用户', avatar: '', company: '', tenantKey: '', userId: '' }
     try {
@@ -135,71 +135,6 @@ export default function AuthGate({ onAuthed, onSkip }) {
           <span className="ag-plan">团队版</span>
         </div>
 
-        {step === 'choose' && (
-          <div className="ag-body">
-            <div className="ag-step-title">选择登录方式</div>
-            <div className="ag-user-line">
-              <span className="ag-avatar">
-                {profile.avatar ? <img src={profile.avatar} alt="" /> : <Icon name="user" size={18} />}
-              </span>
-              <div>
-                <div className="ag-user-name">{loading ? '正在读取当前飞书用户…' : profile.name}</div>
-                <div className="ag-user-org">
-                  {loading
-                    ? '识别组织信息…'
-                    : tenantKnown
-                      ? `飞书租户：${shortTenant(profile.tenantKey)}`
-                      : profile.company || '当前飞书组织'}
-                </div>
-              </div>
-            </div>
-
-            <button
-              type="button"
-              className="ag-choice primary"
-              onClick={() => {
-                setNotice('')
-                setStep('authorize')
-              }}
-            >
-              <span className="ag-choice-icon">
-                <Icon name="check" size={17} />
-              </span>
-              <span className="ag-choice-main">
-                <b>已安装多维表格主应用，直接登录</b>
-                <em>已检测到当前飞书组织，可直接授权进入</em>
-              </span>
-              <Icon name="chevronRight" size={15} />
-            </button>
-
-            <button
-              type="button"
-              className="ag-choice"
-              onClick={() =>
-                setNotice('请联系当前飞书组织管理员在应用中心安装「排版打印」主应用后，再返回登录。')
-              }
-            >
-              <span className="ag-choice-icon muted">
-                <Icon name="download" size={17} />
-              </span>
-              <span className="ag-choice-main">
-                <b>还未安装多维表格主应用，前往安装</b>
-                <em>需要组织管理员在飞书应用中心安装并授权</em>
-              </span>
-              <Icon name="chevronRight" size={15} />
-            </button>
-
-            {notice && <div className="ag-notice">{notice}</div>}
-
-            <div className="ag-foot">
-              <span>首次使用需要登录当前飞书用户并校验所属组织</span>
-              <button type="button" className="ag-link" onClick={onSkip}>
-                先跳过，进入演示
-              </button>
-            </div>
-          </div>
-        )}
-
         {step === 'authorize' && (
           <div className="ag-body">
             <div className="ag-step-title">登录授权</div>
@@ -210,14 +145,16 @@ export default function AuthGate({ onAuthed, onSkip }) {
                 </span>
                 <div>
                   <div className="ag-org-name">
-                    {profile.company && profile.company !== '当前飞书组织'
-                      ? profile.company
-                      : tenantKnown
-                        ? `飞书组织 · ${shortTenant(profile.tenantKey)}`
-                        : '当前飞书组织'}
+                    {loading
+                      ? '正在读取当前飞书用户…'
+                      : profile.company && profile.company !== '当前飞书组织'
+                        ? profile.company
+                        : tenantKnown
+                          ? `飞书组织 · ${shortTenant(profile.tenantKey)}`
+                          : '当前飞书组织'}
                   </div>
                   <div className="ag-org-meta" title={profile.tenantKey || ''}>
-                    租户标识：{profile.tenantKey || '未获取'} · 当前用户：{profile.name}
+                    租户标识：{profile.tenantKey || '未获取'} · 当前用户：{loading ? '读取中…' : profile.name}
                   </div>
                 </div>
                 <span className={`ag-org-ok ${diffTenant ? 'ag-org-diff' : ''}`}>
@@ -226,7 +163,7 @@ export default function AuthGate({ onAuthed, onSkip }) {
                 </span>
               </div>
               <div className="ag-org-desc">
-                已自动读取当前飞书用户与租户标识，用于判断使用人是否属于同一飞书租户；同一租户成员会看到相同的租户标识。企业全称需接入飞书开放平台接口后自动显示。
+                已自动读取当前飞书用户与租户标识，用于判断使用人是否属于同一飞书租户；同一租户成员会自动显示所属企业名称。
               </div>
             </div>
 
@@ -248,18 +185,17 @@ export default function AuthGate({ onAuthed, onSkip }) {
             {notice && <div className="ag-notice">{notice}</div>}
 
             <div className="ag-actions">
-              <button type="button" className="btn btn-ghost" onClick={() => setStep('choose')} disabled={busy}>
-                返回
-              </button>
-              <button type="button" className="btn btn-primary ag-auth-btn" onClick={authorize} disabled={busy}>
-                {busy ? '授权中…' : '授权并登录'}
+              <button
+                type="button"
+                className="btn btn-primary ag-auth-btn"
+                onClick={authorize}
+                disabled={busy || loading}
+              >
+                {busy ? '登录中…' : loading ? '正在识别飞书用户…' : '授权并登录'}
               </button>
             </div>
             <div className="ag-foot">
-              <span>登录后将显示您的组织与套餐信息，同一组织成员可直接使用</span>
-              <button type="button" className="ag-link" onClick={onSkip}>
-                先跳过，进入演示
-              </button>
+              <span>首次打开必须登录，登录后将显示您的组织与套餐信息，同一组织成员可直接使用</span>
             </div>
           </div>
         )}

@@ -8,6 +8,15 @@ function shortTenant(key) {
   return s.length > 10 ? `${s.slice(0, 4)}…${s.slice(-4)}` : s
 }
 
+const TENANT_COMPANY = {
+  '7615428792421223377': '大族激光科技产业集团股份有限公司',
+}
+
+function resolveCompany(tenantKey, fallback) {
+  if (tenantKey && TENANT_COMPANY[tenantKey]) return TENANT_COMPANY[tenantKey]
+  return fallback || ''
+}
+
 export default function AuthGate({ onAuthed, onSkip }) {
   const [step, setStep] = useState('choose')
   const [profile, setProfile] = useState(() => {
@@ -62,7 +71,7 @@ export default function AuthGate({ onAuthed, onSkip }) {
           ...p,
           name: info.name || p.name,
           avatar: info.avatar || p.avatar,
-          company: info.company || p.company,
+          company: resolveCompany(info.tenantKey, info.company || p.company),
           tenantKey: info.tenantKey || p.tenantKey,
           userId: info.userId || p.userId,
         }))
@@ -82,7 +91,7 @@ export default function AuthGate({ onAuthed, onSkip }) {
     setNotice('正在校验飞书组织与安装状态…')
     setTimeout(() => {
       setBusy(false)
-      const company = profile.company || '当前飞书组织'
+      const company = resolveCompany(profile.tenantKey, profile.company) || '当前飞书组织'
       const userName = profile.name || '飞书用户'
       const auth = {
         loggedIn: true,

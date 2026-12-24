@@ -141,13 +141,17 @@ function buildAutoFieldElements(title, rawFields, tableName, records) {
       ...style,
     })
   const rawTitle = String(tableName || '').trim()
+  const tplTitle = String(title || '')
+    .replace(/（适配当前表）/g, '')
+    .replace(/未命名模板\d*/g, '')
+    .replace(/·\s*字段排版/g, '')
+    .trim()
   const cleanTitle =
-    rawTitle && !/未连接|当前表|演示/.test(rawTitle)
-      ? rawTitle
-      : String(title || '')
-          .replace(/（适配当前表）/g, '')
-          .replace(/未命名模板\d*/g, '')
-          .trim() || '单据'
+    tplTitle && !/未命名|当前表|排版模板/.test(tplTitle)
+      ? tplTitle
+      : rawTitle && !/未连接|当前表|演示/.test(rawTitle)
+        ? rawTitle
+        : '单据'
 
   const noField = scalarNames[0] || ''
   const dateField = scalarNames[1] || ''

@@ -8234,6 +8234,11 @@ button {
   font-size: 11px;
   color: #8a919f;
 }
+.ag-org-ok.ag-org-diff {
+  color: #d4380d;
+  background: #fff2e8;
+}
+
 .ag-form {
   display: grid;
   gap: 10px;

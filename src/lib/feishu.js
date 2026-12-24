@@ -482,6 +482,20 @@ export async function getFeishuUserProfile() {
         // ignore
       }
     }
+    for (const fnName of ['getTenantInfo', 'getTenantProfile', 'getTenantName', 'getBaseMetaInfo']) {
+      if (typeof bridge[fnName] !== 'function') continue
+      try {
+        const info = await withTimeout(bridge[fnName](), 1500, 'tinfo-timeout')
+        const src = info?.tenant || info?.tenantInfo || info?.data || info || {}
+        const name = src.tenantName || src.tenant_name || src.companyName || src.company || ''
+        if (name) {
+          out.company = name
+          break
+        }
+      } catch (e) {
+        // ignore
+      }
+    }
     return out
   } catch (e) {
     return null

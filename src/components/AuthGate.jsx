@@ -10,28 +10,37 @@ function shortTenant(key) {
 
 export default function AuthGate({ onAuthed, onSkip }) {
   const [step, setStep] = useState('choose')
-  const [profile, setProfile] = useState({
-    name: '飞书用户',
-    avatar: '',
-    company: '当前飞书组织',
-    tenantKey: '',
-    userId: '',
+  const [profile, setProfile] = useState(() => {
+    const next = { name: '飞书用户', avatar: '', company: '', tenantKey: '', userId: '' }
+    try {
+      const saved = JSON.parse(localStorage.getItem('paiban.profile.v1') || 'null')
+      if (saved?.name) next.name = saved.name
+      if (saved?.avatar) next.avatar = saved.avatar
+      if (saved?.company) next.company = saved.company
+      if (saved?.tenantKey) next.tenantKey = saved.tenantKey
+    } catch (e) {
+      // ignore
+    }
+    return next
   })
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState('')
-  const [companyInput, setCompanyInput] = useState('')
-  const [nameInput, setNameInput] = useState('')
+  const [savedTenant, setSavedTenant] = useState('')
 
   useEffect(() => {
     try {
       const p = JSON.parse(localStorage.getItem('paiban.profile.v1') || 'null')
-      if (p?.company) setCompanyInput(p.company)
-      if (p?.name && p.name !== '企业用户') setNameInput(p.name)
+      const a = JSON.parse(localStorage.getItem('paiban.auth.v1') || 'null')
+      setSavedTenant(a?.tenantKey || p?.tenantKey || '')
     } catch (e) {
       // ignore
     }
   }, [])
+
+  const tenantKnown = !!profile.tenantKey && profile.tenantKey !== 'unknown-tenant'
+  const sameTenant = !!(savedTenant && tenantKnown && savedTenant === profile.tenantKey)
+  const diffTenant = !!(savedTenant && tenantKnown && savedTenant !== profile.tenantKey)
 
   useEffect(() => {
     let cancelled = false
@@ -73,8 +82,8 @@ export default function AuthGate({ onAuthed, onSkip }) {
     setNotice('正在校验飞书组织与安装状态…')
     setTimeout(() => {
       setBusy(false)
-      const company = companyInput.trim() || profile.company || '当前飞书组织'
-      const userName = nameInput.trim() || profile.name || '飞书用户'
+      const company = profile.company || '当前飞书组织'
+      const userName = profile.name || '飞书用户'
       const auth = {
         loggedIn: true,
         plan: 'team',
@@ -89,7 +98,12 @@ export default function AuthGate({ onAuthed, onSkip }) {
         localStorage.setItem('paiban.auth.v1', JSON.stringify(auth))
         localStorage.setItem(
           'paiban.profile.v1',
-          JSON.stringify({ name: userName, avatar: profile.avatar || '', company }),
+          JSON.stringify({
+            name: userName,
+            avatar: profile.avatar || '',
+            company,
+            tenantKey: profile.tenantKey || '',
+          }),
         )
       } catch (e) {
         // ignore
@@ -121,7 +135,13 @@ export default function AuthGate({ onAuthed, onSkip }) {
               </span>
               <div>
                 <div className="ag-user-name">{loading ? '正在读取当前飞书用户…' : profile.name}</div>
-                <div className="ag-user-org">{loading ? '识别组织信息…' : profile.company}</div>
+                <div className="ag-user-org">
+                  {loading
+                    ? '识别组织信息…'
+                    : tenantKnown
+                      ? `飞书租户：${shortTenant(profile.tenantKey)}`
+                      : profile.company || '当前飞书组织'}
+                </div>
               </div>
             </div>
 
@@ -180,40 +200,25 @@ export default function AuthGate({ onAuthed, onSkip }) {
                   {profile.avatar ? <img src={profile.avatar} alt="" /> : <Icon name="user" size={18} />}
                 </span>
                 <div>
-                  <div className="ag-org-name">{profile.company || '当前飞书组织'}</div>
-                  <div className="ag-org-meta">
-                    租户标识：{shortTenant(profile.tenantKey)} · 当前用户：{profile.name}
+                  <div className="ag-org-name">
+                    {profile.company && profile.company !== '当前飞书组织'
+                      ? profile.company
+                      : tenantKnown
+                        ? `飞书组织 · ${shortTenant(profile.tenantKey)}`
+                        : '当前飞书组织'}
+                  </div>
+                  <div className="ag-org-meta" title={profile.tenantKey || ''}>
+                    租户标识：{profile.tenantKey || '未获取'} · 当前用户：{profile.name}
                   </div>
                 </div>
-                <span className="ag-org-ok">
-                  <Icon name="check" size={12} />
-                  同组织
+                <span className={`ag-org-ok ${diffTenant ? 'ag-org-diff' : ''}`}>
+                  <Icon name={diffTenant ? 'close' : 'check'} size={12} />
+                  {diffTenant ? '不同租户' : sameTenant ? '同组织' : tenantKnown ? '首次授权' : '已登录'}
                 </span>
               </div>
               <div className="ag-org-desc">
-                当前用户第一次登录排版打印授权使用时，需要登录当前飞书用户。系统已读取当前多维表格插件的用户与租户标识；飞书插件 SDK 暂不返回企业名称，请确认或填写所属企业。
+                已自动读取当前飞书用户与租户标识，用于判断使用人是否属于同一飞书租户；同一租户成员会看到相同的租户标识。企业全称需接入飞书开放平台接口后自动显示。
               </div>
-            </div>
-
-            <div className="ag-form">
-              <label className="ag-field">
-                <span>所属企业</span>
-                <input
-                  className="text-input"
-                  value={companyInput}
-                  onChange={(e) => setCompanyInput(e.target.value)}
-                  placeholder="请输入当前飞书组织/企业名称"
-                />
-              </label>
-              <label className="ag-field">
-                <span>使用人姓名</span>
-                <input
-                  className="text-input"
-                  value={nameInput}
-                  onChange={(e) => setNameInput(e.target.value)}
-                  placeholder="请输入使用人姓名"
-                />
-              </label>
             </div>
 
             <div className="ag-perm-list">

@@ -118,64 +118,149 @@ function collectTemplateFields(template) {
   return [...names].filter((n) => n && !n.startsWith('__'))
 }
 
-function buildAutoFieldElements(title, rawFields) {
-  const skip = new Set(['明细', '教育经历', '产品图片', '员工照片'])
-  const fields = (rawFields || []).filter((f) => f && f.name && !skip.has(f.name))
+function buildAutoFieldElements(title, rawFields, tableName, records) {
+  const A = '#123B7A'
+  const skip = new Set(['教育经历', '产品图片', '员工照片'])
+  const fields = (rawFields || []).filter((f) => f && f.name && !skip.has(f.name) && !String(f.name).startsWith('__'))
+  const hasArray = (f) => {
+    if (!f) return false
+    if (f.type === 'array') return true
+    return (records || []).some((r) => Array.isArray(r?.[f.name]))
+  }
+  const arrayField = fields.find(hasArray)
+  const scalarNames = fields.filter((f) => f !== arrayField && f.type !== 'image').map((f) => f.name)
+  const txt = (x, y, w, h, str, style = {}) =>
+    makeElement('text', { x, y, w, h, text: str, style: { ...TEXT_STYLE, ...style } })
+  const cell = (x, y, w, h, str, style = {}) =>
+    txt(x, y, w, h, str, {
+      fontSize: 9,
+      borderWidth: 0.2,
+      borderColor: '#9CA3AF',
+      padding: 2,
+      valign: 'middle',
+      ...style,
+    })
+  const rawTitle = String(tableName || '').trim()
+  const cleanTitle =
+    rawTitle && !/未连接|当前表|演示/.test(rawTitle)
+      ? rawTitle
+      : String(title || '')
+          .replace(/（适配当前表）/g, '')
+          .replace(/未命名模板\d*/g, '')
+          .trim() || '单据'
+
+  const noField = scalarNames[0] || ''
+  const dateField = scalarNames[1] || ''
+  const infoNames = scalarNames.slice(2, 8)
   const els = [
-    makeElement('text', {
-      x: 16,
-      y: 12,
-      w: 178,
-      h: 10,
-      text: title,
-      style: { ...TEXT_STYLE, fontSize: 16, bold: true, align: 'center', color: '#123B7A' },
-    }),
-    makeElement('line', {
-      x: 16,
-      y: 25,
-      w: 178,
-      h: 1,
-      style: { color: '#123B7A', thickness: 0.4, dashed: false },
-    }),
+    makeElement('image', { x: 16, y: 12.5, w: 30, h: 11.2, src: HANS_LASER_LOGO, fit: 'contain' }),
+    txt(50, 18, 120, 5, '大族激光科技产业集团股份有限公司', { fontSize: 7, color: '#6B7280', letterSpacing: 0.3 }),
   ]
-  const list = fields.slice(0, 26)
-  list.forEach((f, i) => {
-    const col = i % 2
-    const row = Math.floor(i / 2)
+  if (noField) {
+    els.push(makeElement('qrcode', { x: 170, y: 11, w: 24, h: 24, data: `{{${noField}}}` }))
+  }
+  els.push(txt(16, 35, 178, 12, cleanTitle, { fontSize: 21, bold: true, align: 'center', letterSpacing: 3, color: A }))
+  let y = 50
+  els.push(txt(16, y, 96, 6, `${noField || '编号'}：${noField ? `{{${noField}}}` : '—'}`, { fontSize: 9.5 }))
+  if (dateField) {
+    els.push(txt(98, y, 96, 6, `${dateField}：{{${dateField}}}`, { fontSize: 9.5, align: 'right' }))
+  }
+  y += 8
+  els.push(makeElement('line', { x: 16, y, w: 178, h: 1, style: { color: A, thickness: 0.4, dashed: false } }))
+  y += 4.5
+  const cw = 87
+  for (let i = 0; i < infoNames.length; i += 2) {
+    const a = infoNames[i]
+    const b = infoNames[i + 1]
+    els.push(cell(16, y, b ? cw : 178, 11, `${a}：{{${a}}}`, { fontSize: 8.8 }))
+    if (b) els.push(cell(16 + cw + 4, y, cw, 11, `${b}：{{${b}}}`, { fontSize: 8.8 }))
+    y += 11
+  }
+  y += 3
+
+  const tableH = Math.max(56, 206 - y)
+  if (arrayField) {
+    let keys = []
+    for (const r of records || []) {
+      const rows = r?.[arrayField.name]
+      if (Array.isArray(rows)) {
+        rows.forEach((row) => {
+          Object.keys(row || {}).forEach((k) => {
+            if (k && !String(k).startsWith('__') && !keys.includes(k)) keys.push(k)
+          })
+        })
+      }
+      if (keys.length) break
+    }
+    if (!keys.length) keys = ['名称', '规格', '数量', '单价', '金额']
+    const picked = keys.slice(0, 6)
+    const width = Math.round((100 / Math.max(1, picked.length)) * 10) / 10
     els.push(
-      makeElement('text', {
-        x: col === 0 ? 16 : 108,
-        y: 31 + row * 9,
-        w: 86,
-        h: 7,
-        text: `${f.name}：{{${f.name}}}`,
-        style: { ...TEXT_STYLE, fontSize: 9, lineHeight: 1.4 },
+      makeElement('table', {
+        x: 16,
+        y,
+        w: 178,
+        h: tableH,
+        table: {
+          mode: 'array',
+          field: arrayField.name,
+          columns: picked.map((key) => ({ field: key, label: key, width })),
+          showHeader: true,
+          showSeq: true,
+          seqLabel: '序号',
+          minRows: 5,
+          style: {
+            fontSize: 8.8,
+            headerBg: '#EAF1FF',
+            headerColor: A,
+            borderColor: '#9CA3AF',
+            zebra: false,
+            align: 'left',
+            padding: 1.3,
+          },
+        },
       }),
     )
-  })
-  if (!list.length) {
+  } else {
+    const rest = scalarNames.slice(8)
+    const picked = (rest.length >= 2 ? rest : scalarNames).slice(0, 4)
+    const width = Math.round((100 / Math.max(1, picked.length)) * 10) / 10
     els.push(
-      makeElement('text', {
+      makeElement('table', {
         x: 16,
-        y: 40,
+        y,
         w: 178,
-        h: 10,
-        text: '当前数据表暂无可用字段',
-        style: { ...TEXT_STYLE, fontSize: 10, align: 'center', color: '#8A919F' },
-      }),
-    )
-  } else if (fields.length > list.length) {
-    els.push(
-      makeElement('text', {
-        x: 16,
-        y: 31 + 13 * 9,
-        w: 178,
-        h: 6,
-        text: `其余 ${fields.length - list.length} 个字段可在编辑器中补充`,
-        style: { ...TEXT_STYLE, fontSize: 8, color: '#8A919F' },
+        h: tableH,
+        table: {
+          mode: 'records',
+          columns: picked.map((name) => ({ field: name, label: name, width })),
+          showHeader: true,
+          showSeq: true,
+          seqLabel: '序号',
+          minRows: 4,
+          style: {
+            fontSize: 8.8,
+            headerBg: '#EAF1FF',
+            headerColor: A,
+            borderColor: '#9CA3AF',
+            zebra: false,
+            align: 'left',
+            padding: 1.3,
+          },
+        },
       }),
     )
   }
+  y += tableH + 4
+  const noteField = scalarNames.find((n) => /备注|说明/.test(n))
+  if (noteField && y < 236) {
+    els.push(cell(16, y, 178, 16, `备注：{{${noteField}}}`, { fontSize: 8.5, valign: 'top', lineHeight: 1.6 }))
+    y += 20
+  }
+  const signField = scalarNames.find((n) => /制单|经办|负责人|联系人/.test(n)) || noField
+  const signY = Math.min(262, Math.max(y, 238))
+  if (signField) els.push(txt(16, signY, 86, 6, `制单人：{{${signField}}}`, { fontSize: 9 }))
+  els.push(txt(120, signY, 74, 6, '签收人：____________', { fontSize: 9, align: 'right' }))
   return els
 }
 
@@ -1675,7 +1760,12 @@ export default function App() {
     })
     const adapted = res.template
     if (!adapted.elements || !adapted.elements.length) {
-      adapted.elements = buildAutoFieldElements(adapted.name || data.tableName || '排版模板', data.fields || [])
+      adapted.elements = buildAutoFieldElements(
+        adapted.name || data.tableName || '排版模板',
+        data.fields || [],
+        data.tableName,
+        data.records || [],
+      )
     }
     adapted.id = uid('tpl')
     adapted.builtin = false

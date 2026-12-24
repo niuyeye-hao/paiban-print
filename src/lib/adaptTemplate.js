@@ -278,11 +278,26 @@ export function adaptTemplateToData(template, ctx = {}) {
   const imageMap = buildFieldMap([...imageOld], imageCandidates)
   const arrayMap = buildFieldMap([...arrayOld], arrayCandidates)
   const allArrayNames = arrayFields.map((f) => f.name)
-  if (allArrayNames.length) {
-    ;[...arrayOld].forEach((name) => {
-      if (!arrayMap.has(name)) arrayMap.set(name, allArrayNames[0])
-    })
-  }
+
+  // 未匹配到语义相近字段时，按顺序补齐当前表字段，保留原有版式而不是整块删除
+  const usedScalars = new Set(scalarMap.values())
+  ;[...scalarOld].forEach((name) => {
+    if (scalarMap.has(name)) return
+    const next = scalarCandidates.find((c) => !usedScalars.has(c))
+    if (next) {
+      scalarMap.set(name, next)
+      usedScalars.add(next)
+    }
+  })
+  const usedArrays = new Set(arrayMap.values())
+  ;[...arrayOld].forEach((name) => {
+    if (arrayMap.has(name)) return
+    const next = arrayCandidates.find((c) => !usedArrays.has(c)) || allArrayNames[0]
+    if (next) {
+      arrayMap.set(name, next)
+      usedArrays.add(next)
+    }
+  })
 
   let removed = 0
   const nextElements = []
@@ -340,11 +355,33 @@ export function adaptTemplateToData(template, ctx = {}) {
         }
       } else {
         const oldField = next.table.field
-        const actualArrayName = arrayMap.get(oldField) || allArrayNames[0] || oldField
-        const rows = getArrayRows(actualArrayName, record, records)
+        const actualArrayName = arrayMap.get(oldField) || allArrayNames[0] || ''
+        const rows = actualArrayName ? getArrayRows(actualArrayName, record, records) : []
         const actualKeys = keysFromRows(rows)
-        next.table.field = actualArrayName
-        if (actualKeys.length) {
+        if (!actualArrayName || !actualKeys.length) {
+          // 当前表没有可用明细字段时，保留表格改为按当前表字段逐行展示
+          next.table.mode = 'records'
+          const oldCols = next.table.columns || []
+          const cols = oldCols
+            .map((col) => {
+              const mapped = scalarMap.get(col.field)
+              if (!mapped) return null
+              return {
+                ...col,
+                field: mapped,
+                label: col.label && col.label !== col.field ? col.label : mapped,
+              }
+            })
+            .filter(Boolean)
+          if (cols.length) {
+            next.table.columns = cols
+          } else if (scalarCandidates.length) {
+            const picked = scalarCandidates.slice(0, 4)
+            const width = Math.round((100 / picked.length) * 10) / 10
+            next.table.columns = picked.map((name) => ({ field: name, label: name, width }))
+          }
+        } else {
+          next.table.field = actualArrayName
           const oldCols = next.table.columns || []
           const picked = chooseArrayColumns(actualKeys, oldCols)
           const width = Math.round((100 / Math.max(1, picked.length)) * 10) / 10

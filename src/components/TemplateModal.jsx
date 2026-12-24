@@ -192,6 +192,7 @@ export default function TemplateModal({
   onCreateTemplate,
 }) {
   const [folder, setFolder] = useState('all')
+  const [scenarioCat, setScenarioCat] = useState('all')
   const [query, setQuery] = useState('')
   const [openMenuId, setOpenMenuId] = useState('')
   const [wizardOpen, setWizardOpen] = useState(false)
@@ -415,6 +416,7 @@ export default function TemplateModal({
 
   const renderScenarioGroups = () => {
     const groups = scenarioGroups
+      .filter((g) => scenarioCat === 'all' || g.key === scenarioCat)
       .map((g) => ({ ...g, items: g.items.filter(matchQuery) }))
       .filter((g) => g.items.length)
     if (!groups.length) return emptyNode
@@ -431,6 +433,29 @@ export default function TemplateModal({
       </section>
     ))
   }
+
+  const renderScenarioTabs = () => (
+    <div className="tm-cat-tabs">
+      <button
+        type="button"
+        className={`tm-cat-tab ${scenarioCat === 'all' ? 'active' : ''}`}
+        onClick={() => setScenarioCat('all')}
+      >
+        全部<em>{scenarioItems.length}</em>
+      </button>
+      {scenarioGroups.map((g) => (
+        <button
+          key={g.key}
+          type="button"
+          className={`tm-cat-tab ${scenarioCat === g.key ? 'active' : ''}`}
+          onClick={() => setScenarioCat(g.key)}
+        >
+          {g.label}
+          <em>{g.items.length}</em>
+        </button>
+      ))}
+    </div>
+  )
 
   return (
     <div
@@ -529,6 +554,7 @@ export default function TemplateModal({
                 废纸篓中的模板不会出现在业务侧，可点击卡片右上角「恢复模板」还原。
               </div>
             )}
+            {folder === 'scenario' && renderScenarioTabs()}
             {folder === 'scenario' ? renderScenarioGroups() : renderCards(currentItems)}
           </div>
         </main>

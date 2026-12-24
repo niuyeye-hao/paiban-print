@@ -118,6 +118,67 @@ function collectTemplateFields(template) {
   return [...names].filter((n) => n && !n.startsWith('__'))
 }
 
+function buildAutoFieldElements(title, rawFields) {
+  const skip = new Set(['明细', '教育经历', '产品图片', '员工照片'])
+  const fields = (rawFields || []).filter((f) => f && f.name && !skip.has(f.name))
+  const els = [
+    makeElement('text', {
+      x: 16,
+      y: 12,
+      w: 178,
+      h: 10,
+      text: title,
+      style: { ...TEXT_STYLE, fontSize: 16, bold: true, align: 'center', color: '#123B7A' },
+    }),
+    makeElement('line', {
+      x: 16,
+      y: 25,
+      w: 178,
+      h: 1,
+      style: { color: '#123B7A', thickness: 0.4, dashed: false },
+    }),
+  ]
+  const list = fields.slice(0, 26)
+  list.forEach((f, i) => {
+    const col = i % 2
+    const row = Math.floor(i / 2)
+    els.push(
+      makeElement('text', {
+        x: col === 0 ? 16 : 108,
+        y: 31 + row * 9,
+        w: 86,
+        h: 7,
+        text: `${f.name}：{{${f.name}}}`,
+        style: { ...TEXT_STYLE, fontSize: 9, lineHeight: 1.4 },
+      }),
+    )
+  })
+  if (!list.length) {
+    els.push(
+      makeElement('text', {
+        x: 16,
+        y: 40,
+        w: 178,
+        h: 10,
+        text: '当前数据表暂无可用字段',
+        style: { ...TEXT_STYLE, fontSize: 10, align: 'center', color: '#8A919F' },
+      }),
+    )
+  } else if (fields.length > list.length) {
+    els.push(
+      makeElement('text', {
+        x: 16,
+        y: 31 + 13 * 9,
+        w: 178,
+        h: 6,
+        text: `其余 ${fields.length - list.length} 个字段可在编辑器中补充`,
+        style: { ...TEXT_STYLE, fontSize: 8, color: '#8A919F' },
+      }),
+    )
+  }
+  return els
+}
+
 function useViewportWidth() {
   const [w, setW] = useState(() => (typeof window !== 'undefined' ? window.innerWidth : 1440))
   useEffect(() => {
@@ -1613,6 +1674,9 @@ export default function App() {
       logoName: logo?.name || '公司名称',
     })
     const adapted = res.template
+    if (!adapted.elements || !adapted.elements.length) {
+      adapted.elements = buildAutoFieldElements(adapted.name || data.tableName || '排版模板', data.fields || [])
+    }
     adapted.id = uid('tpl')
     adapted.builtin = false
     adapted.draft = true

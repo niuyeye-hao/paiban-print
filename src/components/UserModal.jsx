@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react'
 import Icon from './Icon'
 
-export default function UserModal({ profile, onChangeProfile, usage, counts, onClose, onToast }) {
+export default function UserModal({ profile, onChangeProfile, usage, counts, onClose, onLogout, onToast }) {
   const fileRef = useRef(null)
   const [nameDraft, setNameDraft] = useState(profile?.name || '')
   const [companyDraft, setCompanyDraft] = useState(profile?.company || '')
@@ -180,6 +180,17 @@ export default function UserModal({ profile, onChangeProfile, usage, counts, onC
             </div>
           </div>
           <div className="user-foot-note">统计保存在当前浏览器，仅用于查看使用情况。</div>
+          {onLogout && (
+            <button
+              type="button"
+              className="btn btn-ghost btn-block user-logout-btn"
+              onClick={() => {
+                if (window.confirm('确定退出当前登录并重新授权吗？')) onLogout()
+              }}
+            >
+              退出登录 / 重新授权
+            </button>
+          )}
         </div>
       </div>
     </div>

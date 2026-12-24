@@ -20,6 +20,18 @@ export default function AuthGate({ onAuthed, onSkip }) {
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState('')
+  const [companyInput, setCompanyInput] = useState('')
+  const [nameInput, setNameInput] = useState('')
+
+  useEffect(() => {
+    try {
+      const p = JSON.parse(localStorage.getItem('paiban.profile.v1') || 'null')
+      if (p?.company) setCompanyInput(p.company)
+      if (p?.name && p.name !== '企业用户') setNameInput(p.name)
+    } catch (e) {
+      // ignore
+    }
+  }, [])
 
   useEffect(() => {
     let cancelled = false
@@ -61,18 +73,24 @@ export default function AuthGate({ onAuthed, onSkip }) {
     setNotice('正在校验飞书组织与安装状态…')
     setTimeout(() => {
       setBusy(false)
+      const company = companyInput.trim() || profile.company || '当前飞书组织'
+      const userName = nameInput.trim() || profile.name || '飞书用户'
       const auth = {
         loggedIn: true,
         plan: 'team',
         tenantKey: profile.tenantKey || 'unknown-tenant',
-        tenantName: profile.company || '当前飞书组织',
-        userName: profile.name || '飞书用户',
+        tenantName: company,
+        userName,
         userId: profile.userId || '',
         loggedAt: Date.now(),
         demo: !isFeishuEnv(),
       }
       try {
         localStorage.setItem('paiban.auth.v1', JSON.stringify(auth))
+        localStorage.setItem(
+          'paiban.profile.v1',
+          JSON.stringify({ name: userName, avatar: profile.avatar || '', company }),
+        )
       } catch (e) {
         // ignore
       }
@@ -173,8 +191,29 @@ export default function AuthGate({ onAuthed, onSkip }) {
                 </span>
               </div>
               <div className="ag-org-desc">
-                当前用户第一次登录排版打印授权使用时，需要登录当前飞书用户。系统将校验您是否属于当前飞书组织，并检查多维表格主应用安装与授权状态。
+                当前用户第一次登录排版打印授权使用时，需要登录当前飞书用户。系统已读取当前多维表格插件的用户与租户标识；飞书插件 SDK 暂不返回企业名称，请确认或填写所属企业。
               </div>
+            </div>
+
+            <div className="ag-form">
+              <label className="ag-field">
+                <span>所属企业</span>
+                <input
+                  className="text-input"
+                  value={companyInput}
+                  onChange={(e) => setCompanyInput(e.target.value)}
+                  placeholder="请输入当前飞书组织/企业名称"
+                />
+              </label>
+              <label className="ag-field">
+                <span>使用人姓名</span>
+                <input
+                  className="text-input"
+                  value={nameInput}
+                  onChange={(e) => setNameInput(e.target.value)}
+                  placeholder="请输入使用人姓名"
+                />
+              </label>
             </div>
 
             <div className="ag-perm-list">

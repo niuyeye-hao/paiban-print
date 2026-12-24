@@ -1062,6 +1062,18 @@ export default function App() {
     })
   }, [])
 
+  const handleLogout = useCallback(() => {
+    try {
+      localStorage.removeItem(AUTH_KEY)
+    } catch (e) {
+      // ignore
+    }
+    setAuth(null)
+    setShowAuthGate(isFeishuEnv())
+    setUserModalOpen(false)
+    toast('已退出当前登录，请重新授权')
+  }, [toast])
+
   const bumpUsage = useCallback((field, amount = 1) => {
     if (!amount) return
     setUsage((u) => {
@@ -2201,11 +2213,19 @@ export default function App() {
           onAuthed={(next) => {
             setAuth(next)
             setShowAuthGate(false)
-            setProfile((p) => ({
-              ...p,
-              name: next.userName || p.name,
-              company: next.tenantName || p.company,
-            }))
+            setProfile((p) => {
+              const nextProfile = {
+                ...p,
+                name: next.userName || p.name,
+                company: next.tenantName || p.company,
+              }
+              try {
+                localStorage.setItem(PROFILE_KEY, JSON.stringify(nextProfile))
+              } catch (e) {
+                // ignore
+              }
+              return nextProfile
+            })
           }}
           onSkip={() => {
             setShowAuthGate(false)
@@ -2953,6 +2973,7 @@ export default function App() {
             records: records.length,
           }}
           onClose={() => setUserModalOpen(false)}
+          onLogout={handleLogout}
           onToast={toast}
         />
       )}

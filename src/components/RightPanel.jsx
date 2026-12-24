@@ -89,12 +89,38 @@ export default function RightPanel({
   onLineHeightChange,
   logoKey,
   onChangeLogo,
+  linkedFields,
+  currentRecord,
+  onDownload,
+  onArchivePdf,
+  archiveFields = [],
+  archiveField = '',
+  onChangeArchiveField,
+  pdfBusy = false,
+  isFeishu = false,
+  automationInfo,
+  automationBusy = false,
+  onPublishAutomation,
+  onToggleLock,
+  onSaveVersion,
+  onRestoreVersion,
   sealImage,
   onImportSeal,
   onOpenSignFlow,
+  onClose,
+  onToast,
 }) {
   const fileRef = useRef(null)
   const logoFileRef = useRef(null)
+
+  const copyText = (text, label) => {
+    try {
+      navigator.clipboard?.writeText(text)
+      onToast?.(`已复制${label}，可粘贴到飞书自动化配置中`)
+    } catch (e) {
+      onToast?.(`${label}：${text}`)
+    }
+  }
 
   if (!selectedEl) {
     const page = template.page
@@ -111,10 +137,30 @@ export default function RightPanel({
     }
     const presetKey = findPreset()
     const isLandscape = page.width > page.height
+    const autoField = archiveField || automationInfo?.sampleBody?.attachmentField || '大族智排附件'
+    const autoBody = automationInfo
+      ? JSON.stringify(
+          { ...(automationInfo.sampleBody || {}), templateId: automationInfo.templateId, attachmentField: autoField },
+          null,
+          2,
+        )
+      : ''
+    const autoInlineBody = automationInfo
+      ? JSON.stringify(
+          { ...(automationInfo.inlineBody || {}), templateId: automationInfo.templateId, respond: 'pdf' },
+          null,
+          2,
+        )
+      : ''
     return (
       <aside className="right-panel">
         <div className="rp-head">
           <span>页面设置</span>
+          {onClose && (
+            <button type="button" className="icon-btn rp-close" onClick={onClose} title="收起属性面板">
+              <Icon name="close" size={15} />
+            </button>
+          )}
         </div>
         <div className="rp-body">
           <Section title="一键排版" right={<span className="rp-auto-tip">自动适配当前页面</span>}>
@@ -160,7 +206,131 @@ export default function RightPanel({
               一页模式（缩放到一页内）
             </button>
           </Section>
-          <Section title="模板">
+          <Section title="自动化生成 PDF" right={<span className="rp-auto-tip">飞书自动化</span>}>
+            <div className="auto-flow">
+              <div className="auto-step">
+                <div className="auto-step-head">
+                  <span className="auto-step-no">1</span>
+                  发布当前排版模板
+                </div>
+                <div className="auto-step-desc">
+                  发布后模板会出现在自动化服务中，可在飞书自动化里按模板 ID 调用；模板修改后重新发布即可更新。
+                </div>
+                <button
+                  className="btn btn-ghost btn-block"
+                  onClick={onPublishAutomation}
+                  disabled={automationBusy}
+                >
+                  <Icon name="send" size={14} />
+                  {automationBusy ? '发布中…' : automationInfo ? '重新发布当前模板' : '发布当前模板到自动化服务'}
+                </button>
+                {automationInfo && (
+                  <div className="hint-box auto-info">
+                    <div className="auto-kv">
+                      <span>模板 ID</span>
+                      <code>{automationInfo.templateId}</code>
+                    </div>
+                    <div className="auto-kv">
+                      <span>接口地址</span>
+                      <code>POST {automationInfo.endpoint}</code>
+                      <button
+                        type="button"
+                        className="auto-copy"
+                        title="复制接口地址"
+                        onClick={() => copyText(automationInfo.endpoint, '接口地址')}
+                      >
+                        <Icon name="copy" size={12} />
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              <div className="auto-step">
+                <div className="auto-step-head">
+                  <span className="auto-step-no">2</span>
+                  生成 PDF 文件
+                </div>
+                <div className="auto-step-desc">
+                  在飞书多维表格自动化中添加触发条件（如「添加新记录时」），再添加「发送 HTTP 请求」动作，Body 参考：
+                </div>
+                {automationInfo ? (
+                  <div className="hint-box auto-info">
+                    <div className="auto-kv">
+                      <span>请求 Body</span>
+                      <button
+                        type="button"
+                        className="auto-copy"
+                        title="复制请求 Body"
+                        onClick={() => copyText(autoBody, '请求 Body')}
+                      >
+                        <Icon name="copy" size={12} />
+                      </button>
+                    </div>
+                    <pre className="auto-pre">{autoBody}</pre>
+                    <div className="auto-desc">
+                      只需要返回 PDF 文件本身（供下一步「修改记录 → 文件存档」使用）时，Body 可改为：
+                    </div>
+                    <pre className="auto-pre">{autoInlineBody}</pre>
+                  </div>
+                ) : (
+                  <div className="hint-box">先完成第 1 步发布模板，这里会生成可复制的接口地址和请求 Body。</div>
+                )}
+              </div>
+
+              <div className="auto-step">
+                <div className="auto-step-head">
+                  <span className="auto-step-no">3</span>
+                  写回文件字段
+                </div>
+                <div className="auto-step-desc">
+                  在自动化中添加「修改记录」动作，把第 2 步生成的 PDF 文件写入附件字段（文件存档）。
+                </div>
+                <Row label="附件字段">
+                  <select
+                    className="select-input"
+                    value={archiveField}
+                    onChange={(e) => onChangeArchiveField?.(e.target.value)}
+                  >
+                    <option value="">自动创建「大族智排附件」</option>
+                    {archiveField && !archiveFields.includes(archiveField) && (
+                      <option value={archiveField}>{archiveField}</option>
+                    )}
+                    {archiveFields.map((name) => (
+                      <option key={name} value={name}>
+                        {name}
+                      </option>
+                    ))}
+                  </select>
+                </Row>
+                <button className="btn btn-primary btn-block" onClick={onArchivePdf} disabled={pdfBusy}>
+                  <Icon name="page" size={14} />
+                  {pdfBusy ? '正在生成并写入…' : '立即生成 PDF 并写入附件'}
+                </button>
+                <div className="hint-box">
+                  {isFeishu
+                    ? '按当前打印范围，为每条记录生成 PDF 并写入对应记录的附件字段，供自动化与归档使用。'
+                    : '当前为本地演示数据，仅支持下载 PDF；在飞书多维表格插件内可直接写入附件字段。'}
+                </div>
+              </div>
+            </div>
+          </Section>
+          <Section title="PDF 下载" right={<span className="rp-auto-tip">不经过打印对话框</span>}>
+            <button className="btn btn-ghost btn-block" onClick={onDownload} disabled={pdfBusy}>
+              <Icon name="download" size={14} />
+              {pdfBusy ? '处理中…' : '下载真实 PDF 文件'}
+            </button>
+            <div className="hint-box">
+              当前模板按打印范围生成真实 PDF 文件，可直接下载或用于签名归档。
+            </div>
+          </Section>
+          <Section title="模板" right={<span className="rp-ver">v{template.version || '1.0'}</span>}>
+            {template.locked && (
+              <div className="locked-hint">
+                <Icon name="lock" size={13} />
+                当前模板已锁定，画布与属性编辑已禁用；打印、导出和签名不受影响。
+              </div>
+            )}
             <Row label="名称">
               <input
                 className="text-input"
@@ -178,6 +348,39 @@ export default function RightPanel({
                 <span>只打印一张页面</span>
               </label>
             </Row>
+            <div className="rp-tpl-actions">
+              <button type="button" className="btn btn-ghost btn-sm" onClick={onSaveVersion}>
+                <Icon name="history" size={13} />
+                保存版本
+              </button>
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                onClick={onToggleLock}
+              >
+                <Icon name={template.locked ? 'unlock' : 'lock'} size={13} />
+                {template.locked ? '解锁编辑' : '锁定编辑'}
+              </button>
+            </div>
+            {Array.isArray(template.history) && template.history.length > 0 && (
+              <div className="ver-list">
+                <div className="ver-list-title">历史版本</div>
+                {template.history.slice(0, 5).map((h) => (
+                  <div className="ver-row" key={h.id}>
+                    <span className="ver-time">
+                      {new Date(h.savedAt).toLocaleString('zh-CN', { hour12: false })}
+                    </span>
+                    <button
+                      type="button"
+                      className="text-btn"
+                      onClick={() => onRestoreVersion?.(h.id)}
+                    >
+                      恢复
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
           </Section>
           <Section title="纸张">
             <Row label="尺寸">
@@ -232,6 +435,35 @@ export default function RightPanel({
             </Row>
             <Row label="背景色">
               <ColorInput value={page.bg} onChange={(v) => onUpdatePage({ bg: v || '#FFFFFF' })} />
+            </Row>
+          </Section>
+          <Section title="页面与输出">
+            <Row label="页面模式" tip="标准：每条记录独立一页；连续：多条记录连续排版；标签：每页右上角带记录标签">
+              <div className="seg">
+                {[
+                  ['standard', '标准'],
+                  ['continuous', '连续'],
+                  ['label', '标签'],
+                ].map(([val, label]) => (
+                  <SegBtn
+                    key={val}
+                    active={(template.pageMode || 'standard') === val}
+                    onClick={() => onUpdateTemplate({ pageMode: val })}
+                  >
+                    {label}
+                  </SegBtn>
+                ))}
+              </div>
+            </Row>
+            <Row label="显示网格" tip="在编辑画布显示参考网格">
+              <label className="check-label">
+                <input
+                  type="checkbox"
+                  checked={!!template.showGrid}
+                  onChange={(e) => onUpdateTemplate({ showGrid: e.target.checked })}
+                />
+                <span>显示参考网格</span>
+              </label>
             </Row>
           </Section>
           <Section title="当前排版">
@@ -297,6 +529,11 @@ export default function RightPanel({
           <button className="icon-btn danger" title="删除 Delete" onClick={() => onDeleteElement(el.id)}>
             <Icon name="trash" size={15} />
           </button>
+          {onClose && (
+            <button type="button" className="icon-btn rp-close" onClick={onClose} title="收起属性面板">
+              <Icon name="close" size={15} />
+            </button>
+          )}
         </div>
       </div>
 
@@ -415,7 +652,13 @@ export default function RightPanel({
         )}
 
         {el.type === 'table' && (
-          <TableEditor el={el} update={update} fieldNames={fieldNames} />
+          <TableEditor
+            el={el}
+            update={update}
+            fields={fields}
+            linkedFields={linkedFields}
+            currentRecord={currentRecord}
+          />
         )}
 
         {el.type === 'image' && (
@@ -764,17 +1007,137 @@ export default function RightPanel({
             </Row>
           </Section>
         )}
+
+        <Section title="显示条件" right={<span className="rp-auto-tip">空值与条件显隐</span>}>
+          <Row label="空值隐藏" tip="绑定的字段全部为空时，该元素在预览/打印中自动隐藏">
+            <label className="check-label">
+              <input
+                type="checkbox"
+                checked={!!el.hideEmpty}
+                onChange={(e) => update({ hideEmpty: e.target.checked })}
+              />
+              <span>数据为空时隐藏该元素</span>
+            </label>
+          </Row>
+          <Row label="条件字段">
+            <select
+              className="select-input"
+              value={el.visibleWhen?.field || ''}
+              onChange={(e) => {
+                const field = e.target.value
+                if (!field) {
+                  update({ visibleWhen: undefined })
+                  return
+                }
+                update({
+                  visibleWhen: {
+                    field,
+                    op: el.visibleWhen?.op || 'notEmpty',
+                    value: el.visibleWhen?.value || '',
+                  },
+                })
+              }}
+            >
+              <option value="">不设置条件</option>
+              {fieldNames.map((n) => (
+                <option key={n} value={n}>
+                  {n}
+                </option>
+              ))}
+            </select>
+          </Row>
+          {el.visibleWhen?.field && (
+            <>
+              <Row label="条件">
+                <select
+                  className="select-input"
+                  value={el.visibleWhen?.op || 'notEmpty'}
+                  onChange={(e) =>
+                    update({ visibleWhen: { ...el.visibleWhen, op: e.target.value } })
+                  }
+                >
+                  <option value="notEmpty">不为空</option>
+                  <option value="empty">为空</option>
+                  <option value="eq">等于</option>
+                  <option value="neq">不等于</option>
+                  <option value="contains">包含</option>
+                  <option value="gt">大于</option>
+                  <option value="lt">小于</option>
+                </select>
+              </Row>
+              {!['empty', 'notEmpty'].includes(el.visibleWhen?.op || 'notEmpty') && (
+                <Row label="比较值">
+                  <input
+                    className="text-input"
+                    value={el.visibleWhen?.value || ''}
+                    onChange={(e) =>
+                      update({ visibleWhen: { ...el.visibleWhen, value: e.target.value } })
+                    }
+                    placeholder="输入比较值"
+                  />
+                </Row>
+              )}
+            </>
+          )}
+          <div className="rp-tip">
+            <p>满足条件时显示该元素，适用于循环行内模块、可选签字区、条件说明等场景。</p>
+          </div>
+        </Section>
       </div>
     </aside>
   )
 }
 
-function TableEditor({ el, update, fieldNames }) {
+function TableEditor({ el, update, fields = [], linkedFields = {}, currentRecord }) {
   const tb = el.table || {}
   const st = tb.style || {}
   const updTable = (patch) => update({ table: { ...tb, ...patch } })
   const updStyle = (patch) => updTable({ style: { ...st, ...patch } })
   const cols = tb.columns || []
+  const fieldNames = fields.map((f) => f.name)
+  const linkFields = fields.filter((f) => f.type === 'link' || f.type === 'array')
+  const loopField = tb.loopField || (tb.mode === 'loop' ? tb.field : '')
+  const linkedMeta = linkedFields?.[loopField]
+  const inferLoopFields = () => {
+    if (linkedMeta?.fields?.length) return linkedMeta.fields.map((f) => f.name)
+    const raw = currentRecord?.__links?.[loopField] || currentRecord?.[loopField]
+    const first = Array.isArray(raw) ? raw.find((x) => x && typeof x === 'object') : null
+    return first ? Object.keys(first).filter((k) => !k.startsWith('__') && k !== 'recordId') : []
+  }
+  const loopColumns = () => {
+    const names = inferLoopFields().filter((n) => n !== '内容')
+    if (!names.length) return null
+    return names.map((name) => ({
+      field: name,
+      label: name,
+      width: /金额|单价|数量|序号|日期/.test(name) ? 18 : 28,
+    }))
+  }
+  const applyLoopField = (name) => {
+    const meta = linkedFields?.[name]
+    const names = meta?.fields?.map((f) => f.name) || inferLoopFields()
+    const nextCols = names.length
+      ? names
+          .filter((n) => n !== '内容')
+          .map((n) => ({
+            field: n,
+            label: n,
+            width: /金额|单价|数量|序号|日期/.test(n) ? 18 : 28,
+          }))
+      : cols
+    updTable({
+      mode: 'loop',
+      loopField: name,
+      field: name,
+      columns: nextCols.length ? nextCols : cols,
+      showSeq: true,
+      minRows: Math.max(Number(tb.minRows) || 0, 4),
+    })
+  }
+  const colSuggestions =
+    tb.mode === 'loop' && linkedMeta?.fields?.length
+      ? linkedMeta.fields.map((f) => f.name)
+      : fieldNames
 
   const setCol = (i, patch) => {
     const next = cols.map((c, idx) => (idx === i ? { ...c, ...patch } : c))
@@ -798,6 +1161,9 @@ function TableEditor({ el, update, fieldNames }) {
             <SegBtn active={(tb.mode || 'array') === 'array'} onClick={() => updTable({ mode: 'array' })}>
               明细数组
             </SegBtn>
+            <SegBtn active={tb.mode === 'loop'} onClick={() => updTable({ mode: 'loop' })}>
+              关联循环
+            </SegBtn>
             <SegBtn active={tb.mode === 'records'} onClick={() => updTable({ mode: 'records' })}>
               整表记录
             </SegBtn>
@@ -805,6 +1171,46 @@ function TableEditor({ el, update, fieldNames }) {
         </Row>
         {tb.mode === 'records' ? (
           <div className="hint-box">每条记录渲染为一行，适合做清单、汇总表、批量打印台账。</div>
+        ) : tb.mode === 'loop' ? (
+          <>
+            <Row label="关联字段">
+              <select
+                className="select-input"
+                value={loopField || ''}
+                onChange={(e) => applyLoopField(e.target.value)}
+              >
+                <option value="">请选择关联/子表字段</option>
+                {!linkFields.some((f) => f.name === loopField) && loopField && (
+                  <option value={loopField}>{loopField}</option>
+                )}
+                {linkFields.map((f) => (
+                  <option key={f.id || f.name} value={f.name}>
+                    {f.name}（{f.type === 'link' ? '关联' : '明细'}）
+                  </option>
+                ))}
+              </select>
+            </Row>
+            {loopField && (
+              <div className="hint-box">
+                循环字段「{loopField}」
+                {linkedMeta?.tableName ? ` · 关联表「${linkedMeta.tableName}」` : ''}
+                {inferLoopFields().length ? ` · ${inferLoopFields().length} 个字段` : ''}
+                ，每条关联记录渲染为一行；列字段填 <code>[#]</code> 可显示自动序号。
+              </div>
+            )}
+            {loopField && (!cols.length || cols.some((c) => !c.field || c.field === '字段')) && (
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm btn-block"
+                onClick={() => {
+                  const next = loopColumns()
+                  if (next?.length) updTable({ columns: next, minRows: Math.max(Number(tb.minRows) || 0, 4) })
+                }}
+              >
+                按子表字段生成列
+              </button>
+            )}
+          </>
         ) : (
           <>
             <Row label="数组字段">
@@ -853,7 +1259,8 @@ function TableEditor({ el, update, fieldNames }) {
         }
       >
         <datalist id="table-field-suggestions">
-          {fieldNames.map((n) => (
+          <option value="[#]" />
+          {colSuggestions.map((n) => (
             <option key={n} value={n} />
           ))}
         </datalist>

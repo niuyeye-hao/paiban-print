@@ -7,6 +7,11 @@ export default defineConfig(({ mode }) => {
   return {
     base: './',
     plugins: [react(), ...(single ? [viteSingleFile()] : [])],
+    server: {
+      proxy: {
+        '/api': 'http://localhost:8787',
+      },
+    },
     build: {
       target: 'es2018',
       cssCodeSplit: false,

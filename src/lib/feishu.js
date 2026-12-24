@@ -44,12 +44,73 @@ const TYPE_MAP = {
   13: 'text',
   15: 'text',
   17: 'image',
-  18: 'text',
+  18: 'link',
   19: 'text',
   20: 'text',
-  21: 'text',
+  21: 'link',
   22: 'text',
   23: 'text',
+  1001: 'text',
+  1002: 'text',
+  1003: 'text',
+  1004: 'text',
+  1005: 'text',
+}
+
+function extractLinkItems(raw) {
+  if (raw == null) return []
+  if (typeof raw === 'string') return raw.trim() ? [{ recordId: '', recordIds: [], text: raw }] : []
+  if (Array.isArray(raw)) {
+    return raw
+      .map((item) => {
+        if (item && typeof item === 'object') {
+          const ids = item.recordIds || item.record_ids || []
+          const recordId = item.recordId || item.record_id || item.id || ids[0] || ''
+          const text =
+            item.text ||
+            item.name ||
+            item.title ||
+            (Array.isArray(item.text_arr) ? item.text_arr.join('') : '') ||
+            ''
+          return {
+            ...item,
+            recordId,
+            recordIds: Array.isArray(ids) ? ids : recordId ? [recordId] : [],
+            text,
+          }
+        }
+        return { recordId: String(item), recordIds: [String(item)], text: '' }
+      })
+      .filter((x) => x.recordId || x.recordIds.length || x.text)
+  }
+  if (typeof raw === 'object') {
+    const ids = raw.recordIds || raw.record_ids || raw.link_record_ids || []
+    const recordId = raw.recordId || raw.record_id || ids[0] || ''
+    const text = raw.text || raw.name || ''
+    if (recordId || ids.length || text) {
+      return [
+        {
+          ...raw,
+          recordId,
+          recordIds: Array.isArray(ids) ? ids : recordId ? [recordId] : [],
+          text,
+        },
+      ]
+    }
+  }
+  return []
+}
+
+function fieldMetaToField(f) {
+  return {
+    id: f.id,
+    name: f.name,
+    type: TYPE_MAP[f.type] || 'text',
+    rawType: f.type,
+    tableId: f.property?.tableId || f.property?.tableID || '',
+    multiple: f.property?.multiple !== false,
+    attachment: f.type === 17,
+  }
 }
 
 const PAGE_SIZE = 200
@@ -124,11 +185,11 @@ async function resolveTable(bitable) {
   return { table: activeTable, total: activeCount }
 }
 
-async function fetchRecords(table, fields) {
+async function fetchRecords(table, fields, limit = MAX_RECORDS) {
   const records = []
   let pageToken
   let total = 0
-  const maxPages = Math.ceil(MAX_RECORDS / PAGE_SIZE)
+  const maxPages = Math.ceil(limit / PAGE_SIZE)
   for (let i = 0; i < maxPages; i += 1) {
     const res = await withTimeout(
       table.getRecordsByPage({ pageSize: PAGE_SIZE, pageToken, stringValue: true }),
@@ -140,16 +201,122 @@ async function fetchRecords(table, fields) {
     list.forEach((rec) => {
       const row = {}
       fields.forEach((f) => {
-        row[f.name] = cellToValue(rec.fields ? rec.fields[f.id] : undefined)
+        const raw = rec.fields ? rec.fields[f.id] : undefined
+        if (f.type === 'image') {
+          const arr = Array.isArray(raw) ? raw : []
+          const withUrl = arr.find((x) => x && typeof x === 'object' && (x.url || x.tmp_url))
+          row[f.name] = withUrl ? withUrl.url || withUrl.tmp_url : cellToValue(raw)
+          if (arr.length) {
+            if (!row.__attachments) row.__attachments = {}
+            row.__attachments[f.name] = arr
+          }
+          return
+        }
+        if (f.type === 'link') {
+          const items = extractLinkItems(raw)
+          if (!row.__links) row.__links = {}
+          row.__links[f.name] = items
+          row[f.name] = items
+            .map((x) => x.text || x.recordId || '')
+            .filter(Boolean)
+            .join('、')
+          return
+        }
+        row[f.name] = cellToValue(raw)
       })
       row.recordId = rec.recordId
       row.__recordId = rec.recordId
       records.push(row)
     })
-    if (!res?.hasMore || res?.pageToken == null || records.length >= MAX_RECORDS) break
+    if (!res?.hasMore || res?.pageToken == null || records.length >= limit) break
     pageToken = res.pageToken
   }
   return { records, total: Math.max(total, records.length) }
+}
+
+async function loadLinkedFields(bitable, fields, records) {
+  const linkFields = fields.filter((f) => f.type === 'link')
+  const linkedFields = {}
+  const cache = new Map()
+  for (const lf of linkFields) {
+    let tableId = lf.tableId
+    if (!tableId) {
+      for (const r of records) {
+        const items = r.__links?.[lf.name] || []
+        const withTable = items.find((x) => x.tableId || x.table_id)
+        if (withTable) {
+          tableId = withTable.tableId || withTable.table_id
+          break
+        }
+      }
+    }
+    if (!tableId) continue
+    let linked = cache.get(tableId)
+    if (!linked) {
+      try {
+        const lt = await withTimeout(bitable.base.getTable(tableId), 2500, 'link-table-timeout')
+        const [lmeta, lfieldMeta] = await Promise.all([
+          withTimeout(lt.getMeta(), 2500, 'link-meta-timeout').catch(() => null),
+          withTimeout(lt.getFieldMetaList(), 4000, 'link-fields-timeout').catch(() => []),
+        ])
+        const lfields = (lfieldMeta || []).map(fieldMetaToField)
+        const ldata = await fetchRecords(lt, lfields, 500)
+        linked = {
+          tableId,
+          tableName: lmeta?.name || '关联表',
+          fields: lfields.filter((f) => f.type !== 'link'),
+          rows: ldata.records,
+          map: new Map(ldata.records.map((r) => [r.__recordId, r])),
+        }
+      } catch (e) {
+        linked = { tableId, tableName: '关联表', fields: [], rows: [], map: new Map() }
+      }
+      cache.set(tableId, linked)
+    }
+    linkedFields[lf.name] = {
+      tableId: linked.tableId,
+      tableName: linked.tableName,
+      fields: linked.fields.map((f) => ({
+        id: f.id,
+        name: f.name,
+        type: f.type,
+        attachment: !!f.attachment,
+      })),
+    }
+    records.forEach((r) => {
+      const items = r.__links?.[lf.name] || []
+      const ids = []
+      items.forEach((it) => {
+        if (Array.isArray(it.recordIds) && it.recordIds.length) ids.push(...it.recordIds)
+        else if (it.recordId) ids.push(it.recordId)
+      })
+      let rows = ids.map((id) => linked.map.get(id)).filter(Boolean)
+      if (!rows.length && items.length && linked.rows.length) {
+        const texts = items
+          .map((it) => it.text || '')
+          .join('、')
+          .split(/[、,，]/)
+          .map((s) => s.trim())
+          .filter(Boolean)
+        if (texts.length) {
+          rows = linked.rows.filter((row) => {
+            const label = String(row[linked.fields[0]?.name] || row.recordId || '')
+            return texts.some((t) => label && (label.includes(t) || t.includes(label)))
+          })
+        }
+      }
+      if (!r.__links) r.__links = {}
+      r.__links[lf.name] = rows
+      if (rows.length) {
+        const nameField = linked.fields.find((f) => f.type === 'text')?.name || linked.fields[0]?.name
+        r[lf.name] = rows
+          .map((row) => (nameField ? cellToValue(row[nameField]) : row.recordId))
+          .filter(Boolean)
+          .join('、')
+      }
+    })
+  }
+  return linkedFields
 }
 
 /**
@@ -183,12 +350,9 @@ async function loadFeishuTableInner() {
     withTimeout(table.getActiveView(), 1500, 'view-timeout').catch(() => null),
   ])
 
-  const fields = (fieldMetaList || []).map((f) => ({
-    id: f.id,
-    name: f.name,
-    type: TYPE_MAP[f.type] || 'text',
-  }))
+  const fields = (fieldMetaList || []).map(fieldMetaToField)
   const { records, total: fetchedTotal } = await fetchRecords(table, fields)
+  const linkedFields = await loadLinkedFields(bitable, fields, records)
 
   let selectedRecordId = null
   if (selection?.recordId) {
@@ -217,6 +381,7 @@ async function loadFeishuTableInner() {
     tableId: meta?.id || selection?.tableId || '',
     tableName: meta?.name || '当前数据表',
     fields,
+    linkedFields,
     records,
     totalRecords: Math.max(total || 0, fetchedTotal || 0, records.length),
     selectedRecordId,
@@ -232,11 +397,47 @@ export async function getFeishuSelectedRecordIds() {
   try {
     const bitable = await getBitable()
     if (!bitable) return []
+    const sel = await withTimeout(bitable.base.getSelection(), 1200, 'selection-timeout').catch(() => null)
     const table = await withTimeout(bitable.base.getActiveTable(), 1800, 'table-timeout').catch(() => null)
     if (!table) return []
-    const view = await withTimeout(table.getActiveView(), 1800, 'view-timeout').catch(() => null)
+    let view = null
+    if (sel?.viewId && typeof table.getViewById === 'function') {
+      view = await withTimeout(table.getViewById(sel.viewId), 1200, 'view-timeout').catch(() => null)
+    }
+    if (!view) {
+      view = await withTimeout(table.getActiveView(), 1800, 'view-timeout').catch(() => null)
+    }
     if (!view || typeof view.getSelectedRecordIdList !== 'function') return []
     const ids = await withTimeout(view.getSelectedRecordIdList(), 1800, 'selected-timeout')
+    return Array.isArray(ids) ? ids : []
+  } catch (e) {
+    return []
+  }
+}
+
+/**
+ * 打开飞书原生「选择记录」弹窗，返回用户勾选的记录 id。
+ * 用于表格里只是框选单元格、SDK 拿不到整行选中记录时的兜底。
+ */
+export async function pickFeishuRecordIds() {
+  if (!isFeishuEnv()) return []
+  try {
+    const bitable = await getBitable()
+    if (!bitable?.ui || typeof bitable.ui.selectRecordIdList !== 'function') return []
+    const sel = await withTimeout(bitable.base.getSelection(), 1200, 'selection-timeout').catch(() => null)
+    let tableId = sel?.tableId || ''
+    let viewId = sel?.viewId || ''
+    if (!tableId) {
+      const table = await withTimeout(bitable.base.getActiveTable(), 1800, 'table-timeout').catch(() => null)
+      tableId = table?.id || (await withTimeout(table?.getMeta?.(), 1200, 'table-meta-timeout').catch(() => null))?.id || ''
+    }
+    if (!viewId && tableId) {
+      const table = await withTimeout(bitable.base.getTableById(tableId), 1500, 'table-timeout').catch(() => null)
+      const view = await withTimeout(table?.getActiveView?.(), 1500, 'view-timeout').catch(() => null)
+      viewId = view?.id || (await withTimeout(view?.getMeta?.(), 1200, 'view-meta-timeout').catch(() => null))?.id || ''
+    }
+    if (!tableId) return []
+    const ids = await bitable.ui.selectRecordIdList(tableId, viewId)
     return Array.isArray(ids) ? ids : []
   } catch (e) {
     return []
@@ -285,6 +486,67 @@ export async function getFeishuUserProfile() {
   } catch (e) {
     return null
   }
+}
+
+/**
+ * 将 PDF 等文件上传到当前记录对应的飞书附件字段。
+ * - 传入 fieldName / fieldId 指定附件字段
+ * - createField 为 true 且字段不存在时自动创建「大族智排附件」
+ */
+export async function uploadFileToRecord({
+  recordId,
+  fieldName = '',
+  fieldId = '',
+  blob,
+  fileName = '排版打印.pdf',
+  createField = false,
+}) {
+  if (!isFeishuEnv()) throw new Error('仅在飞书多维表格插件内支持写入附件')
+  const bitable = await getBitable()
+  if (!bitable) throw new Error('未能加载飞书多维表格 SDK')
+  const { table } = await resolveTable(bitable)
+  if (!table) throw new Error('未找到可用的数据表')
+  const rid = recordId || (await withTimeout(bitable.base.getSelection(), 1500, 'selection-timeout'))?.recordId
+  if (!rid) throw new Error('请先选中一条记录')
+
+  const metaList =
+    (await withTimeout(table.getFieldMetaList(), 4000, 'field-meta-timeout').catch(() => [])) || []
+  let field = metaList.find(
+    (f) => f.type === 17 && (fieldId ? f.id === fieldId : fieldName ? f.name === fieldName : false),
+  )
+  if (!field && createField) {
+    const name = fieldName || '大族智排附件'
+    field = metaList.find((f) => f.type === 17 && f.name === name)
+    if (!field) {
+      const newId = await withTimeout(table.addField({ name, type: 17 }), 5000, 'add-field-timeout')
+      field = { id: newId, name, type: 17 }
+    }
+  }
+  if (!field) throw new Error(fieldName ? `未找到附件字段「${fieldName}」` : '未找到附件字段')
+
+  const file = new File([blob], fileName, { type: blob?.type || 'application/pdf' })
+  const tokens = await withTimeout(bitable.base.batchUploadFile([file]), 15000, 'upload-timeout')
+  const token = Array.isArray(tokens) ? tokens[0] : tokens
+  if (!token) throw new Error('附件上传失败，请重试')
+
+  const existing = await withTimeout(table.getCellValue(field.id, rid), 3000, 'cell-timeout').catch(() => [])
+  const prev = Array.isArray(existing)
+    ? existing
+        .map((x) => ({
+          type: x.type || 'application/pdf',
+          name: x.name || fileName,
+          size: x.size || 0,
+          token: x.token || x.file_token || '',
+          timeStamp: x.timeStamp || Date.now(),
+        }))
+        .filter((x) => x.token)
+    : []
+  const next = [
+    ...prev.filter((x) => x.name !== file.name),
+    { type: file.type, name: file.name, size: file.size, token, timeStamp: Date.now() },
+  ]
+  await withTimeout(table.setCellValue(field.id, rid, next), 8000, 'set-cell-timeout')
+  return { fieldId: field.id, fieldName: field.name, token, recordId: rid }
 }
 
 /**

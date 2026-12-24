@@ -195,6 +195,91 @@ const PATHS = {
       <circle cx="12" cy="7" r="4" />
     </>
   ),
+  bold: <path d="M7 5h6a3.5 3.5 0 010 7H7zM7 12h7a3.5 3.5 0 010 7H7z" />,
+  italic: <path d="M10 5h7M7 19h7M14 5l-4 14" />,
+  underline: <path d="M7 4v7a5 5 0 0010 0V4M5 20h14" />,
+  lock: (
+    <>
+      <rect x="5" y="11" width="14" height="10" rx="2" />
+      <path d="M8 11V8a4 4 0 018 0v3" />
+    </>
+  ),
+  unlock: (
+    <>
+      <rect x="5" y="11" width="14" height="10" rx="2" />
+      <path d="M8 11V8a4 4 0 017.5-2" />
+    </>
+  ),
+  history: (
+    <>
+      <path d="M3 12a9 9 0 109-9 9 9 0 00-7.5 4" />
+      <path d="M3 4v4h4M12 7v5l3 2" />
+    </>
+  ),
+  batch: (
+    <>
+      <rect x="4" y="4" width="11" height="14" rx="2" />
+      <path d="M9 21h7a2 2 0 002-2V9M8 9h4M8 13h3" />
+    </>
+  ),
+  info: (
+    <>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M12 11v6M12 7.6v.4" />
+    </>
+  ),
+  settings: (
+    <>
+      <circle cx="12" cy="12" r="3" />
+      <path d="M12 2v3M12 19v3M4.9 4.9L7 7M17 17l2.1 2.1M2 12h3M19 12h3M4.9 19.1L7 17M17 7l2.1-2.1" />
+    </>
+  ),
+  help: (
+    <>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M9.5 9a2.5 2.5 0 115 0c0 1.7-2.5 2-2.5 3.5M12 17h.01" />
+    </>
+  ),
+  more: (
+    <>
+      <circle cx="5" cy="12" r="1.2" />
+      <circle cx="12" cy="12" r="1.2" />
+      <circle cx="19" cy="12" r="1.2" />
+    </>
+  ),
+  chevronRight: <path d="M9 6l6 6-6 6" />,
+  link: (
+    <>
+      <path d="M10 13a5 5 0 007 0l2-2a5 5 0 00-7-7l-1 1" />
+      <path d="M14 11a5 5 0 00-7 0l-2 2a5 5 0 007 7l1-1" />
+    </>
+  ),
+  fields: (
+    <>
+      <path d="M4 6h16M4 12h16M4 18h10" />
+      <circle cx="18" cy="18" r="2" />
+    </>
+  ),
+  layers: (
+    <>
+      <path d="M12 3l9 5-9 5-9-5 9-5z" />
+      <path d="M3 13l9 5 9-5M3 17l9 5 9-5" />
+    </>
+  ),
+  feedback: (
+    <>
+      <path d="M21 15a2 2 0 01-2 2H8l-5 4V5a2 2 0 012-2h14a2 2 0 012 2z" />
+      <path d="M8 9h8M8 13h5" />
+    </>
+  ),
+  support: (
+    <>
+      <path d="M4 14v-2a8 8 0 0116 0v2" />
+      <rect x="2" y="13" width="4" height="6" rx="2" />
+      <rect x="18" y="13" width="4" height="6" rx="2" />
+      <path d="M20 19a3 3 0 01-3 3h-3" />
+    </>
+  ),
 }
 
 export default function Icon({ name, size = 16, strokeWidth = 1.7, className = '', style }) {

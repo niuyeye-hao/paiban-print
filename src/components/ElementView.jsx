@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react'
 import QRCode from 'qrcode'
 import JsBarcode from 'jsbarcode'
-import { measureTableRowHeights, parseArrayValue, resolveText, toText } from '../lib/utils'
+import { getTableRows, measureTableRowHeights, resolveText, tableCellText, toText } from '../lib/utils'
 
 function QrContent({ el, record }) {
   const [url, setUrl] = useState('')
@@ -72,12 +72,7 @@ function TableContent({ el, record, ctx }) {
   const tb = el.table || {}
   const st = tb.style || {}
   const columns = tb.columns || []
-  let rows = []
-  if (tb.mode === 'records') {
-    rows = ctx?.allRecords || (record ? [record] : [])
-  } else {
-    rows = parseArrayValue(record?.[tb.field])
-  }
+  const rows = getTableRows(el, record, ctx)
   const dataRows = rows.map((r) => (r && typeof r === 'object' ? r : { 内容: r }))
   const totalCols = columns.length + (tb.showSeq ? 1 : 0)
   const minRows = Math.max(Number(tb.minRows) || 0, dataRows.length)
@@ -159,7 +154,7 @@ function TableContent({ el, record, ctx }) {
                   lineHeight: st.lineHeight || 1.4,
                 }}
               >
-                {toText(row?.[c.field])}
+                {tableCellText(row, c, ri)}
               </td>
             ))}
           </tr>

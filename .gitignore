@@ -4,3 +4,5 @@ node_modules/
 .vite/
 .vercel
 dist-single/
+.env
+server/data/

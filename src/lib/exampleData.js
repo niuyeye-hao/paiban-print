@@ -227,7 +227,9 @@ function collectFields(template) {
     if (typeof el.field === 'string' && el.field) names.add(el.field)
     if (el.table) {
       add(el.table.field)
+      add(el.table.loopField)
       if (typeof el.table.field === 'string' && el.table.field) names.add(el.table.field)
+      if (typeof el.table.loopField === 'string' && el.table.loopField) names.add(el.table.loopField)
       ;(el.table.columns || []).forEach((c) => {
         add(c.field)
         if (typeof c.field === 'string' && c.field) names.add(c.field)
@@ -243,8 +245,12 @@ export function buildExampleRecord(template, baseRecord = {}) {
   const labelMap = parseLabelMap(template)
   const arrayTables = new Map()
   ;(template?.elements || []).forEach((el) => {
-    if (el?.type === 'table' && el.table?.mode === 'array' && el.table.field) {
-      arrayTables.set(el.table.field, el.table)
+    if (
+      el?.type === 'table' &&
+      (el.table?.mode === 'array' || el.table?.mode === 'loop') &&
+      (el.table.field || el.table.loopField)
+    ) {
+      arrayTables.set(el.table.field || el.table.loopField, el.table)
     }
   })
   collectFields(template).forEach((field) => {

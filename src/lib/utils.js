@@ -34,17 +34,52 @@ export function toText(v) {
   return String(v)
 }
 
-/** 解析 {{字段名}} 占位符；支持 {{__count}} {{__today}} {{__index}} */
+/** 解析 {{字段名}} 占位符；支持 {{__count}} {{__today}} {{__index}} {{#}} 与 [#] 自动序号 */
 export function resolveText(str, record, ctx = {}) {
   if (str == null) return ''
-  return String(str).replace(/\{\{\s*([^}]+?)\s*\}\}/g, (_, raw) => {
-    const key = raw.trim()
-    if (key === '__count') return String(ctx.recordCount ?? 1)
-    if (key === '__today') return formatToday()
-    if (key === '__index') return String((ctx.index ?? 0) + 1)
-    const v = record ? record[key] : undefined
-    return toText(v)
-  })
+  return String(str)
+    .replace(/\{\{\s*([^}]+?)\s*\}\}/g, (_, raw) => {
+      const key = raw.trim()
+      if (key === '__count' || key === '记录数' || key === '记录总数') return String(ctx.recordCount ?? 1)
+      if (key === '__today' || key === '当前日期') return formatToday()
+      if (key === '当前时间') {
+        const d = new Date()
+        const hh = String(d.getHours()).padStart(2, '0')
+        const mm = String(d.getMinutes()).padStart(2, '0')
+        return `${hh}:${mm}`
+      }
+      if (key === '__page' || key === '页码') return String(ctx.pageNo ?? 1)
+      if (key === '__pages' || key === '总页数') return String(ctx.totalPages ?? 1)
+      if (key === '__template' || key === '模板名') return String(ctx.templateName || '')
+      if (key === '__index') return String((ctx.index ?? 0) + 1)
+      if (key === '#' || key === '__seq' || key === '__row') return String((ctx.rowIndex ?? ctx.index ?? 0) + 1)
+      const v = record ? record[key] : undefined
+      return toText(v)
+    })
+    .replace(/\[#\]/g, () => String((ctx.rowIndex ?? ctx.index ?? 0) + 1))
+}
+
+/** 表格数据源：整表记录 / 关联子表循环 / 明细数组 */
+export function getTableRows(el, record, ctx = {}) {
+  const tb = el?.table || {}
+  if (tb.mode === 'records') return ctx?.allRecords || (record ? [record] : [])
+  if (tb.mode === 'loop') {
+    const key = tb.loopField || tb.field
+    if (!key) return []
+    const linked = record?.__links?.[key]
+    if (Array.isArray(linked)) return linked
+    return parseArrayValue(record?.[key])
+  }
+  const linked = record?.__links?.[tb.field]
+  if (Array.isArray(linked) && linked.length) return linked
+  return parseArrayValue(record?.[tb.field])
+}
+
+/** 表格单元格文本；列字段为 [#] / # / __seq 时显示自动序号 */
+export function tableCellText(row, col, rowIndex) {
+  const f = col?.field
+  if (f === '#' || f === '[#]' || f === '__seq' || f === '__row') return String(rowIndex + 1)
+  return toText(row?.[f])
 }
 
 /** 签名数据按记录分别保存；汇总页使用 __summary */
@@ -121,12 +156,7 @@ export function measureTableRowHeights(el, record, ctx = {}) {
   }
   const rowHeight = (lines) => lines * fontMm * lineHeight + padding * 2 + border * 2 + 0.5
 
-  let rows = []
-  if (tb.mode === 'records') {
-    rows = ctx?.allRecords || (record ? [record] : [])
-  } else {
-    rows = parseArrayValue(record?.[tb.field])
-  }
+  const rows = getTableRows(el, record, ctx)
   const dataRows = rows.map((r) => (r && typeof r === 'object' ? r : { 内容: r }))
   const minRows = Math.max(Number(tb.minRows) || 0, dataRows.length)
   const emptyCount = Math.max(0, minRows - dataRows.length)
@@ -144,7 +174,7 @@ export function measureTableRowHeights(el, record, ctx = {}) {
     let maxLines = 1
     if (showSeq) maxLines = Math.max(maxLines, linesOf(String(ri + 1), seqAvail, false))
     columns.forEach((c, i) => {
-      maxLines = Math.max(maxLines, linesOf(toText(row?.[c.field]), colAvails[i], false))
+      maxLines = Math.max(maxLines, linesOf(tableCellText(row, c, ri), colAvails[i], false))
     })
     heights.push(rowHeight(maxLines))
   })
@@ -178,6 +208,65 @@ export function downloadJson(filename, data) {
   a.click()
   a.remove()
   setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
+
+function boundFieldKeys(el) {
+  const keys = new Set()
+  const addText = (s) => {
+    if (typeof s !== 'string') return
+    const re = /\{\{\s*([^{}]+?)\s*\}\}/g
+    let m
+    while ((m = re.exec(s))) {
+      const k = m[1].trim()
+      if (k && !k.startsWith('__') && k !== '#' && !/^(当前日期|当前时间|页码|总页数|记录数|记录总数|模板名)$/.test(k)) {
+        keys.add(k)
+      }
+    }
+  }
+  if (el?.field && typeof el.field === 'string') keys.add(el.field.trim())
+  addText(el?.text)
+  addText(el?.data)
+  return [...keys]
+}
+
+export function getFieldValueText(field, record, ctx = {}) {
+  if (!field || !record) return ''
+  if (field === 'recordId') return String(record.recordId || record.__recordId || '')
+  return toText(record[field])
+}
+
+const COND_OPS = ['empty', 'notEmpty', 'eq', 'neq', 'contains', 'gt', 'lt']
+
+/**
+ * 元素显示条件：支持「空值隐藏」与「条件显隐」。
+ * el.hideEmpty: 绑定的字段全部为空时隐藏
+ * el.visibleWhen: { field, op, value } 满足时显示
+ */
+export function isElementVisible(el, record, ctx = {}, designMode = false) {
+  if (!el || designMode) return true
+  if (el.visibleWhen && el.visibleWhen.field) {
+    const { field, op = 'notEmpty', value = '' } = el.visibleWhen
+    const text = getFieldValueText(field, record, ctx).trim()
+    const cmp = String(value ?? '').trim()
+    let ok = true
+    if (op === 'empty') ok = !text
+    else if (op === 'notEmpty') ok = !!text
+    else if (op === 'eq') ok = text === cmp
+    else if (op === 'neq') ok = text !== cmp
+    else if (op === 'contains') ok = text.includes(cmp)
+    else if (op === 'gt' || op === 'lt') {
+      const a = Number(text)
+      const b = Number(cmp)
+      const valid = Number.isFinite(a) && Number.isFinite(b)
+      ok = valid ? (op === 'gt' ? a > b : a < b) : false
+    } else if (!COND_OPS.includes(op)) ok = true
+    if (!ok) return false
+  }
+  if (el.hideEmpty) {
+    const keys = boundFieldKeys(el)
+    if (keys.length && keys.every((k) => !getFieldValueText(k, record, ctx).trim())) return false
+  }
+  return true
 }
 
 export const MM_PER_PT = 0.352778

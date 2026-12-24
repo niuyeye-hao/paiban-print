@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react'
+import React, { useMemo, useRef, useState } from 'react'
 import Icon from './Icon'
 import { Sheet } from './PrintSheet'
 import { SCENARIO_CATEGORIES } from '../lib/scenarioTemplates'
@@ -7,23 +7,25 @@ import { applyBrandLogoToTemplate } from '../data/brand'
 
 const PX_PER_MM = 96 / 25.4
 
-const TABS = [
-  { key: 'create', label: '创建模板' },
-  { key: 'draft', label: '草稿' },
-  { key: 'mine', label: '我的模板' },
-  { key: 'enterprise', label: '企业模板' },
-  { key: 'share', label: '分享模板' },
-  { key: 'recommend', label: '推荐模板' },
-  { key: 'store', label: '模板商城' },
-]
+const TYPE_LABEL = {
+  online: '在线排版',
+  'auto-table': '自动表格',
+  'office-word': 'Word 模板',
+  'office-excel': 'Excel 模板',
+  'office-ppt': 'PPT 模板',
+}
 
-const STORE_CATS = ['全部', '通用', '销售', '采购', '仓储', '财务', '人事', '行政', '行业']
+const MODE_LABEL = {
+  standard: '标准',
+  continuous: '连续',
+  label: '标签',
+}
 
-const CREATE_CARDS = [
-  { key: 'blank', title: '新建空白记录模板', desc: '从空白页开始排版', icon: 'plus', tone: 'blue' },
-  { key: 'fields', title: '按字段生成模板', desc: '自动带出当前表的字段和值', icon: 'table', tone: 'indigo' },
-  { key: 'view', title: '新建视图模板', desc: '将视图中的多条记录合成一份', icon: 'module', tone: 'purple' },
-  { key: 'ai', title: 'AI 智能生成模板', desc: '描述需求，一键生成排版', icon: 'sparkle', tone: 'teal' },
+const CREATE_TYPES = [
+  { key: 'online', title: '在线排版', desc: '可视化拖拽组件，所见即所得', icon: 'text', tone: 'blue' },
+  { key: 'auto-table', title: '自动表格排版', desc: '按当前表字段自动生成表格排版', icon: 'table', tone: 'green' },
+  { key: 'view', title: '视图模板', desc: '将视图中的多条记录合成一份清单', icon: 'module', tone: 'purple' },
+  { key: 'import', title: '导入模板', desc: '导入已有排版模板 JSON 文件复用', icon: 'upload', tone: 'orange' },
 ]
 
 function TemplateThumb({ template, record, records, sealImage }) {
@@ -49,42 +51,115 @@ function TemplateThumb({ template, record, records, sealImage }) {
   )
 }
 
-function TemplateCard({ item, badge, onUse, onSave, sealImage }) {
-  const { template, record, records, category, isDraft } = item
+function TemplateCard({
+  item,
+  onUse,
+  onSave,
+  onToggleLock,
+  sealImage,
+  trashed,
+  menuOpen,
+  onToggleMenu,
+  onDuplicate,
+  onRename,
+  onTrash,
+  onRestore,
+  onPurge,
+  onExport,
+}) {
+  const { template, record, records, isDraft, active } = item
+  const typeKey = template.templateType || 'online'
+  const modeKey = template.pageMode || 'standard'
   return (
-    <div className="tm-card" onClick={onUse}>
+    <div
+      className={`tm-card ${active ? 'active' : ''} ${trashed ? 'is-trashed' : ''}`}
+      onClick={trashed ? undefined : onUse}
+    >
       <div className="tm-thumb">
-        {badge && <span className="tm-badge">{badge}</span>}
+        {active && <span className="tm-badge tm-badge-active">当前使用</span>}
+        {!active && isDraft && <span className="tm-badge">草稿</span>}
+        {template.locked && !active && !isDraft && <span className="tm-badge tm-badge-lock">已锁定</span>}
         <TemplateThumb template={template} record={record} records={records} sealImage={sealImage} />
+        <div className="tm-card-menu-wrap" onClick={(e) => e.stopPropagation()}>
+          <button
+            type="button"
+            className={`tm-menu-btn ${menuOpen ? 'active' : ''}`}
+            title="更多操作"
+            onClick={onToggleMenu}
+          >
+            <Icon name="more" size={15} />
+          </button>
+          {menuOpen && (
+            <div className="tm-menu">
+              {trashed ? (
+                <>
+                  <button type="button" onClick={onRestore}>
+                    <Icon name="refresh" size={13} />
+                    恢复模板
+                  </button>
+                  <button type="button" className="danger" onClick={onPurge}>
+                    <Icon name="trash" size={13} />
+                    彻底删除
+                  </button>
+                </>
+              ) : (
+                <>
+                  <button type="button" onClick={onRename}>
+                    <Icon name="edit" size={13} />
+                    重命名
+                  </button>
+                  <button type="button" onClick={onDuplicate}>
+                    <Icon name="copy" size={13} />
+                    复制模板
+                  </button>
+                  <button type="button" onClick={onExport}>
+                    <Icon name="download" size={13} />
+                    导出模板 JSON
+                  </button>
+                  <div className="tm-menu-sep" />
+                  <button type="button" className="danger" onClick={onTrash}>
+                    <Icon name="trash" size={13} />
+                    移入废纸篓
+                  </button>
+                </>
+              )}
+            </div>
+          )}
+        </div>
       </div>
       <div className="tm-card-name" title={template.name}>
         {template.name}
       </div>
+      <div className="tm-card-meta">
+        <span className="tm-type-tag">{TYPE_LABEL[typeKey] || '在线排版'}</span>
+        <span className="tm-mode-tag">{MODE_LABEL[modeKey] || '标准'}</span>
+      </div>
       <div className="tm-card-foot">
-        <span className="tm-card-cat">{category || '通用'}</span>
-        <div className="tm-card-actions">
-          {isDraft && onSave && (
+        <span className="tm-card-cat">
+          {template.builtin ? '企业模板' : template.scenarioId ? '场景模板' : '我的模板'}
+          {template.version ? ` · v${template.version}` : ''}
+        </span>
+        <div className="tm-card-actions" onClick={(e) => e.stopPropagation()}>
+          {!trashed && onToggleLock && (
             <button
               type="button"
-              className="tm-save-btn"
-              onClick={(e) => {
-                e.stopPropagation()
-                onSave()
-              }}
+              className={`tm-lock-btn ${template.locked ? 'locked' : ''}`}
+              title={template.locked ? '解锁编辑' : '锁定编辑'}
+              onClick={onToggleLock}
             >
+              <Icon name={template.locked ? 'lock' : 'unlock'} size={12} />
+            </button>
+          )}
+          {!trashed && isDraft && onSave && (
+            <button type="button" className="tm-save-btn" onClick={onSave}>
               保存
             </button>
           )}
-          <button
-            type="button"
-            className="tm-use-btn"
-            onClick={(e) => {
-              e.stopPropagation()
-              onUse()
-            }}
-          >
-            使用
-          </button>
+          {!trashed && (
+            <button type="button" className="tm-use-btn" onClick={onUse}>
+              使用
+            </button>
+          )}
         </div>
       </div>
     </div>
@@ -104,13 +179,32 @@ export default function TemplateModal({
   onUseScenarioTemplate,
   onGenerateFromFields,
   onGenerateViewTemplate,
+  onImportTemplate,
   onToast,
   logoKey,
   sealImage,
+  onToggleLockTemplate,
+  onRenameTemplate,
+  onDuplicateTemplate,
+  onTrashTemplate,
+  onRestoreTemplate,
+  onPurgeTemplate,
+  onExportTemplate,
+  onCreateTemplate,
 }) {
-  const [tab, setTab] = useState('create')
+  const [folder, setFolder] = useState('all')
   const [query, setQuery] = useState('')
-  const [cat, setCat] = useState('全部')
+  const [openMenuId, setOpenMenuId] = useState('')
+  const [wizardOpen, setWizardOpen] = useState(false)
+  const [notice, setNotice] = useState('')
+  const [form, setForm] = useState({
+    name: '未命名排版',
+    templateType: 'online',
+    pageMode: 'standard',
+    orientation: 'portrait',
+  })
+  const importRef = useRef(null)
+  const pendingImportRef = useRef(null)
 
   const scenarioItems = useMemo(
     () =>
@@ -141,18 +235,19 @@ export default function TemplateModal({
           key: t.id,
           template: t,
           source: 'mine',
-          category: t.builtin ? '通用' : t.draft ? '草稿' : '我的',
+          category: t.builtin ? '企业模板' : t.draft ? '草稿' : '我的模板',
           isDraft: !!t.draft,
+          trashed: !!t.trashed,
+          active: t.id === activeId,
           record: ds.records[0] || {},
           records: ds.records,
         }
       }),
-    [templates],
+    [templates, activeId],
   )
 
-  const draftItems = useMemo(() => myItems.filter((x) => x.isDraft), [myItems])
-  const savedMineItems = useMemo(() => myItems.filter((x) => !x.isDraft), [myItems])
-  const enterpriseItems = useMemo(() => myItems.filter((x) => x.template.builtin), [myItems])
+  const activeTemplates = myItems.filter((x) => !x.trashed)
+  const trashedItems = myItems.filter((x) => x.trashed)
 
   const kw = query.trim().toLowerCase()
   const matchQuery = (item) =>
@@ -160,55 +255,154 @@ export default function TemplateModal({
     String(item.template.name || '').toLowerCase().includes(kw) ||
     String(item.template.desc || '').toLowerCase().includes(kw)
 
-  const recommendItems = scenarioItems.filter(matchQuery)
-  const storeItems = [...enterpriseItems, ...scenarioItems].filter((item) => {
-    if (!matchQuery(item)) return false
-    if (cat === '全部') return true
-    return item.category === cat
-  })
+  const currentItems = useMemo(() => {
+    let list = []
+    if (folder === 'all') list = activeTemplates
+    else if (folder === 'uncategorized') list = activeTemplates.filter((x) => !x.template.folder)
+    else if (folder === 'scenario') list = scenarioItems
+    else if (folder === 'enterprise') list = activeTemplates.filter((x) => x.template.builtin)
+    else if (folder === 'trash') list = trashedItems
+    return list.filter(matchQuery)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [folder, activeTemplates, scenarioItems, trashedItems, query])
+
+  const folders = [
+    { key: 'all', label: '全部模板', icon: 'library', count: activeTemplates.length },
+    { key: 'uncategorized', label: '未分类', icon: 'template', count: activeTemplates.filter((x) => !x.template.folder).length },
+    { key: 'scenario', label: '场景模板', icon: 'module', count: scenarioItems.length },
+    { key: 'enterprise', label: '企业模板', icon: 'template', count: activeTemplates.filter((x) => x.template.builtin).length },
+    { key: 'trash', label: '废纸篓', icon: 'trash', count: trashedItems.length },
+  ]
+
+  const folderLabel = folders.find((f) => f.key === folder)?.label || '全部模板'
+  const isTrash = folder === 'trash'
 
   const handleUse = (item) => {
+    if (item.trashed) return
     if (item.source === 'scenario') onUseScenarioTemplate?.(item.template)
     else onSwitchTemplate?.(item.template.id)
     onClose?.()
   }
 
-  const handleCreate = (key) => {
-    if (key === 'blank') {
-      onNewTemplate?.()
-      onClose?.()
-    } else if (key === 'fields') {
-      onGenerateFromFields?.()
-      onClose?.()
-    } else if (key === 'view') {
-      onGenerateViewTemplate?.()
-      onClose?.()
-    } else {
-      onToast?.('AI 智能生成暂未接入，可先使用「按字段生成模板」')
-    }
+  const notify = (msg) => {
+    setNotice(msg)
+    onToast?.(msg)
+    setTimeout(() => setNotice(''), 2400)
   }
 
-  const renderCards = (items, opts = {}) => {
+  const submitCreate = () => {
+    const name = String(form.name || '').trim() || '未命名排版'
+    if (form.templateType === 'import') {
+      pendingImportRef.current = { name }
+      importRef.current?.click()
+      return
+    }
+    if (form.templateType === 'auto-table') {
+      onGenerateFromFields?.()
+      setWizardOpen(false)
+      onClose?.()
+      return
+    }
+    if (form.templateType === 'view') {
+      onGenerateViewTemplate?.()
+      setWizardOpen(false)
+      onClose?.()
+      return
+    }
+    if (onCreateTemplate) {
+      onCreateTemplate({
+        name,
+        templateType: 'online',
+        pageMode: form.pageMode,
+        orientation: form.orientation,
+      })
+    } else {
+      onNewTemplate?.()
+    }
+    setWizardOpen(false)
+    onClose?.()
+  }
+
+  const handleImportFile = (file) => {
+    if (!file) return
+    const reader = new FileReader()
+    reader.onload = () => {
+      try {
+        const parsed = JSON.parse(String(reader.result || ''))
+        const tpl = parsed?.template && Array.isArray(parsed.template.elements) ? parsed.template : parsed
+        if (!tpl || !Array.isArray(tpl.elements) || !tpl.page) {
+          notify('模板 JSON 格式不正确，需包含 page 和 elements')
+          return
+        }
+        onImportTemplate?.(tpl)
+        setWizardOpen(false)
+        onClose?.()
+      } catch (e) {
+        notify('模板 JSON 解析失败，请检查文件')
+      }
+    }
+    reader.readAsText(file)
+    if (importRef.current) importRef.current.value = ''
+  }
+
+  const renderCards = (items) => {
     if (!items.length) {
       return (
         <div className="tm-empty">
           <Icon name="template" size={24} />
-          <div className="tm-empty-title">暂无匹配的模板</div>
-          <div className="tm-empty-desc">换个关键词，或到「创建模板」新建一个排版</div>
+          <div className="tm-empty-title">{isTrash ? '废纸篓是空的' : '暂无匹配的模板'}</div>
+          <div className="tm-empty-desc">
+            {isTrash ? '删除的模板会先进入废纸篓，可随时恢复' : '换个关键词，或点击左上角「创建排版」新建一个模板'}
+          </div>
         </div>
       )
     }
     return (
       <div className="tm-grid">
-        {items.map((item, i) => {
-          const badge = opts.badge ? opts.badge(item, i) : ''
+        {items.map((item) => {
+          const tpl = item.template
+          const isMine = item.source === 'mine'
+          const menuOpen = openMenuId === item.key
           return (
             <TemplateCard
               key={item.key}
               item={item}
-              badge={badge}
-              onUse={() => handleUse(item)}
-              onSave={() => onSaveTemplate?.(item.template.id)}
+              trashed={item.trashed}
+              menuOpen={menuOpen}
+              onToggleMenu={() => setOpenMenuId(menuOpen ? '' : item.key)}
+              onUse={() => {
+                setOpenMenuId('')
+                handleUse(item)
+              }}
+              onSave={() => onSaveTemplate?.(tpl.id)}
+              onToggleLock={isMine ? () => onToggleLockTemplate?.(tpl.id) : null}
+              onDuplicate={() => {
+                setOpenMenuId('')
+                onDuplicateTemplate?.(tpl.id)
+              }}
+              onRename={() => {
+                setOpenMenuId('')
+                const next = window.prompt('重命名模板', tpl.name || '')
+                if (next && next.trim() && next.trim() !== tpl.name) {
+                  onRenameTemplate?.(tpl.id, next.trim())
+                }
+              }}
+              onTrash={() => {
+                setOpenMenuId('')
+                onTrashTemplate?.(tpl.id)
+              }}
+              onRestore={() => {
+                setOpenMenuId('')
+                onRestoreTemplate?.(tpl.id)
+              }}
+              onPurge={() => {
+                setOpenMenuId('')
+                onPurgeTemplate?.(tpl.id)
+              }}
+              onExport={() => {
+                setOpenMenuId('')
+                onExportTemplate?.(tpl.id)
+              }}
               sealImage={sealImage}
             />
           )
@@ -224,152 +418,214 @@ export default function TemplateModal({
         if (e.target === e.currentTarget) onClose?.()
       }}
     >
-      <div className="tm-modal" role="dialog" aria-modal="true">
-        <header className="tm-head">
-          <div className="tm-title">选择模板</div>
-          <button className="icon-btn tm-close" onClick={onClose} title="关闭">
-            <Icon name="close" size={16} />
-          </button>
-        </header>
-        <div className="tm-tabs">
-          {TABS.map((t) => (
-            <button
-              key={t.key}
-              className={`tm-tab ${tab === t.key ? 'active' : ''}`}
-              onClick={() => {
-                setTab(t.key)
-                setQuery('')
-                setCat('全部')
-              }}
-            >
-              {t.label}
-            </button>
-          ))}
-        </div>
-
-        <div className="tm-body">
-          {tab === 'create' && (
-            <div className="tm-create-grid">
-              {CREATE_CARDS.map((c) => (
-                <button
-                  key={c.key}
-                  type="button"
-                  className={`tm-create-card tone-${c.tone}`}
-                  onClick={() => handleCreate(c.key)}
-                >
-                  <span className="tm-create-icon">
-                    <Icon name={c.icon} size={26} />
-                  </span>
-                  <span className="tm-create-title">{c.title}</span>
-                  <span className="tm-create-desc">{c.desc}</span>
-                </button>
-              ))}
+      <div className="tm-modal tm-modal-ref" role="dialog" aria-modal="true">
+        <aside className="tm-side">
+          <div className="tm-side-head">
+            <span className="tm-side-logo">
+              <Icon name="page" size={16} />
+            </span>
+            <div>
+              <div className="tm-side-title">排版打印</div>
+              <div className="tm-side-sub">DocuGenius 复刻版</div>
             </div>
-          )}
+          </div>
+          <button
+            type="button"
+            className="tm-create-btn"
+            onClick={() => {
+              setNotice('')
+              setForm({
+                name: '未命名排版',
+                templateType: 'online',
+                pageMode: 'standard',
+                orientation: 'portrait',
+              })
+              setWizardOpen(true)
+            }}
+          >
+            <Icon name="plus" size={14} />
+            创建排版
+          </button>
+          <div className="tm-side-section">模板</div>
+          <nav className="tm-folders">
+            {folders.map((f) => (
+              <button
+                key={f.key}
+                type="button"
+                className={`tm-folder ${folder === f.key ? 'active' : ''}`}
+                onClick={() => {
+                  setFolder(f.key)
+                  setOpenMenuId('')
+                }}
+              >
+                <Icon name={f.icon} size={14} />
+                <span>{f.label}</span>
+                {f.count > 0 && <em>{f.count}</em>}
+              </button>
+            ))}
+          </nav>
+          <div className="tm-side-foot">
+            <span className="tm-side-avatar">
+              <Icon name="user" size={14} />
+            </span>
+            <div>
+              <div className="tm-side-user">当前用户</div>
+              <div className="tm-side-plan">团队版 · 已授权</div>
+            </div>
+          </div>
+        </aside>
 
-          {tab === 'draft' && (
-            <>
-              <div className="tm-search">
+        <main className="tm-main">
+          <header className="tm-head">
+            <div className="tm-title">
+              {folderLabel}
+              <span className="tm-team-badge">团队版</span>
+            </div>
+            <div className="tm-head-actions">
+              <div className="tm-search tm-search-inline">
                 <Icon name="search" size={14} />
                 <input
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
-                  placeholder="搜索草稿"
+                  placeholder="搜索模板名称"
                 />
+                {query && (
+                  <button type="button" className="tm-search-clear" onClick={() => setQuery('')}>
+                    <Icon name="close" size={12} />
+                  </button>
+                )}
               </div>
-              {renderCards(
-                draftItems.filter(matchQuery).map((item) => ({ ...item, active: item.template.id === activeId })),
-                { badge: () => '草稿' },
-              )}
-            </>
-          )}
+              <button className="icon-btn tm-close" onClick={onClose} title="关闭">
+                <Icon name="close" size={16} />
+              </button>
+            </div>
+          </header>
 
-          {tab === 'mine' && (
-            <>
-              <div className="tm-search">
-                <Icon name="search" size={14} />
-                <input
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                  placeholder="搜索我的模板"
-                />
+          <div className="tm-body tm-body-ref">
+            {notice && <div className="tm-notice">{notice}</div>}
+            {isTrash && trashedItems.length > 0 && (
+              <div className="tm-trash-hint">
+                废纸篓中的模板不会出现在业务侧，可点击卡片右上角「恢复模板」还原。
               </div>
-              {renderCards(
-                savedMineItems.filter(matchQuery).map((item) => ({ ...item, active: item.template.id === activeId })),
-              )}
-            </>
-          )}
+            )}
+            {renderCards(currentItems)}
+          </div>
+        </main>
+      </div>
 
-          {tab === 'enterprise' && (
-            <>
-              <div className="tm-search">
-                <Icon name="search" size={14} />
-                <input
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                  placeholder="搜索企业模板"
-                />
+      {wizardOpen && (
+        <div
+          className="tm-wizard-mask"
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) setWizardOpen(false)
+          }}
+        >
+          <div className="tm-wizard" role="dialog" aria-modal="true">
+            <header className="tm-wizard-head">
+              <div>
+                <div className="tm-wizard-title">创建排版</div>
+                <div className="tm-wizard-desc">选择模板类型与输出页面模式</div>
               </div>
-              {renderCards(enterpriseItems.filter(matchQuery))}
-            </>
-          )}
+              <button className="icon-btn" onClick={() => setWizardOpen(false)} title="关闭">
+                <Icon name="close" size={16} />
+              </button>
+            </header>
 
-          {tab === 'share' && (
-            <>
-              <div className="tm-search">
-                <Icon name="search" size={14} />
-                <input
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                  placeholder="搜索分享模板"
-                />
-              </div>
-              {renderCards(scenarioItems.filter(matchQuery), { badge: () => '分享' })}
-            </>
-          )}
+            <div className="tm-wizard-field">
+              <label>模板名称</label>
+              <input
+                className="text-input"
+                value={form.name}
+                onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
+                placeholder="请输入模板名称"
+              />
+            </div>
 
-          {tab === 'recommend' && (
-            <>
-              <div className="tm-search">
-                <Icon name="search" size={14} />
-                <input
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                  placeholder="搜索模板"
-                />
-              </div>
-              {renderCards(recommendItems, {
-                badge: (item, i) => (i < 3 ? '推荐' : ''),
-              })}
-            </>
-          )}
-
-          {tab === 'store' && (
-            <>
-              <div className="tm-search">
-                <Icon name="search" size={14} />
-                <input
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                  placeholder="搜索模板名称或简介"
-                />
-              </div>
-              <div className="tm-chips">
-                {STORE_CATS.map((c) => (
+            <div className="tm-wizard-field">
+              <label>模板类型</label>
+              <div className="tm-type-grid">
+                {CREATE_TYPES.map((c) => (
                   <button
-                    key={c}
-                    className={`tm-chip ${cat === c ? 'active' : ''}`}
-                    onClick={() => setCat(c)}
+                    key={c.key}
+                    type="button"
+                    className={`tm-type-card ${form.templateType === c.key ? 'active' : ''}`}
+                    onClick={() => setForm((f) => ({ ...f, templateType: c.key }))}
                   >
-                    {c}
+                    <span className={`tm-type-icon tone-${c.tone}`}>
+                      <Icon name={c.icon} size={17} />
+                    </span>
+                    <span>
+                      <b>{c.title}</b>
+                      <em>{c.desc}</em>
+                    </span>
                   </button>
                 ))}
               </div>
-              {renderCards(storeItems)}
-            </>
-          )}
+            </div>
+
+            {form.templateType === 'online' && (
+              <>
+                <div className="tm-wizard-field">
+                  <label>页面模式</label>
+                  <div className="seg">
+                    {[
+                      ['standard', '标准', '每条记录独立一页'],
+                      ['continuous', '连续', '多条记录连续排列'],
+                      ['label', '标签', '每页排列多个标签'],
+                    ].map(([val, label, tip]) => (
+                      <button
+                        key={val}
+                        type="button"
+                        className={`seg-btn ${form.pageMode === val ? 'active' : ''}`}
+                        title={tip}
+                        onClick={() => setForm((f) => ({ ...f, pageMode: val }))}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div className="tm-wizard-field">
+                  <label>纸张方向</label>
+                  <div className="seg">
+                    <button
+                      type="button"
+                      className={`seg-btn ${form.orientation === 'portrait' ? 'active' : ''}`}
+                      onClick={() => setForm((f) => ({ ...f, orientation: 'portrait' }))}
+                    >
+                      纵向
+                    </button>
+                    <button
+                      type="button"
+                      className={`seg-btn ${form.orientation === 'landscape' ? 'active' : ''}`}
+                      onClick={() => setForm((f) => ({ ...f, orientation: 'landscape' }))}
+                    >
+                      横向
+                    </button>
+                  </div>
+                </div>
+              </>
+            )}
+
+            <div className="tm-wizard-foot">
+              <button type="button" className="btn btn-ghost" onClick={() => setWizardOpen(false)}>
+                取消
+              </button>
+              <button type="button" className="btn btn-primary" onClick={submitCreate}>
+                {form.templateType === 'import' ? '选择 JSON 文件' : '创建'}
+              </button>
+            </div>
+          </div>
         </div>
-      </div>
+      )}
+
+      <input
+        ref={importRef}
+        type="file"
+        accept="application/json,.json"
+        hidden
+        onChange={(e) => handleImportFile(e.target.files?.[0])}
+      />
     </div>
   )
 }

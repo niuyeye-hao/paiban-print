@@ -3,11 +3,17 @@ import TopBar from './components/TopBar.jsx'
 import SidebarView from './components/SidebarView.jsx'
 import TemplateModal from './components/TemplateModal.jsx'
 import LeftPanel from './components/LeftPanel.jsx'
+import TemplateRail from './components/TemplateRail.jsx'
+import RefTabsBar from './components/RefTabsBar.jsx'
+import RefPreviewHeader from './components/RefPreviewHeader.jsx'
+import EditorBar from './components/EditorBar.jsx'
+import DesignToolbar from './components/DesignToolbar.jsx'
 import RightPanel from './components/RightPanel.jsx'
 import CanvasPage from './components/CanvasPage.jsx'
 import SignaturePad from './components/SignaturePad.jsx'
 import SignFlowModal from './components/SignFlowModal.jsx'
 import UserModal from './components/UserModal.jsx'
+import AuthGate from './components/AuthGate.jsx'
 import PrintRoot, { Sheet, getRenderPages } from './components/PrintSheet.jsx'
 import Icon from './components/Icon.jsx'
 import {
@@ -23,15 +29,36 @@ import { buildModuleElements, getModuleBounds } from './lib/modules.js'
 import { adaptTemplateToData } from './lib/adaptTemplate.js'
 import { adjustModuleSpacing, adjustLineHeight, scaleTemplateFonts, fitOnePage, perfectLayout, applyPageMargin } from './lib/autoLayout.js'
 import { getTemplateDataset } from './lib/exampleData.js'
-import { TEXT_STYLE, buildBlankTemplate, builtinTemplates, makeElement } from './lib/templates.js'
-import { clamp, downloadJson, round, sigKeyOf, uid } from './lib/utils.js'
-import { loadFeishuTable, watchFeishuEvents, getFeishuSelectedRecordIds, getFeishuUserProfile } from './lib/feishu.js'
+import { TEXT_STYLE, PAGE_PRESETS, buildBlankTemplate, builtinTemplates, makeElement } from './lib/templates.js'
+import { clamp, downloadJson, recordLabel, round, sigKeyOf, uid } from './lib/utils.js'
+import {
+  isFeishuEnv,
+  loadFeishuTable,
+  watchFeishuEvents,
+  getFeishuSelectedRecordIds,
+  pickFeishuRecordIds,
+  getFeishuUserProfile,
+  uploadFileToRecord,
+} from './lib/feishu.js'
+import { downloadBlob, exportPagesToPdfBlob, renderPagesToPng } from './lib/pdf.js'
+import { fetchSignedPdfBlob, publishAutomationTemplate } from './lib/signApi.js'
 
 const STORAGE_KEY = 'paiban.print.templates.v1'
 const STORAGE_VERSION = 5
 const PROFILE_KEY = 'paiban.profile.v1'
 const USAGE_KEY = 'paiban.usage.v1'
+const AUTH_KEY = 'paiban.auth.v1'
 const PX_PER_MM = 96 / 25.4
+
+function loadAuth() {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(AUTH_KEY) || 'null')
+    if (parsed && typeof parsed === 'object' && parsed.loggedIn) return parsed
+  } catch (e) {
+    // ignore
+  }
+  return null
+}
 
 function loadProfile() {
   try {
@@ -242,6 +269,22 @@ function useDocHistory(initial) {
   return { present: state.present, past: state.past, future: state.future, update, begin, undo, redo }
 }
 
+function bumpTemplateVersion(version) {
+  const [major, minor] = String(version || '1.0').split('.').map((x) => Number(x) || 0)
+  return `${major}.${minor + 1}`
+}
+
+function makeVersionSnapshot(tpl) {
+  const clone = (v) => JSON.parse(JSON.stringify(v ?? null))
+  return {
+    id: `ver-${Date.now()}`,
+    savedAt: Date.now(),
+    name: tpl.name || '',
+    page: clone(tpl.page),
+    elements: clone(tpl.elements || []),
+  }
+}
+
 export default function App() {
   const history = useDocHistory(loadInitialDoc)
   const doc = history.present
@@ -262,10 +305,25 @@ export default function App() {
   const [printScope, setPrintScope] = useState('current')
   const [signTarget, setSignTarget] = useState(null)
   const [signFlowOpen, setSignFlowOpen] = useState(false)
+  const [pdfBusy, setPdfBusy] = useState(false)
+  const [automationInfo, setAutomationInfo] = useState(null)
+  const [automationBusy, setAutomationBusy] = useState(false)
+  const [batchMode, setBatchMode] = useState(false)
+  const [batchLayout, setBatchLayout] = useState('default')
+  const [batchCopies, setBatchCopies] = useState(1)
+  const [archiveField, setArchiveField] = useState(() => {
+    try {
+      return localStorage.getItem('paiban.archiveField.v1') || ''
+    } catch (e) {
+      return ''
+    }
+  })
   const [signerSignTarget, setSignerSignTarget] = useState(null)
   const [userModalOpen, setUserModalOpen] = useState(false)
   const [profile, setProfile] = useState(loadProfile)
   const [usage, setUsage] = useState(loadUsage)
+  const [auth, setAuth] = useState(loadAuth)
+  const [showAuthGate, setShowAuthGate] = useState(() => isFeishuEnv() && !loadAuth())
 
   useEffect(() => {
     let cancelled = false
@@ -305,11 +363,14 @@ export default function App() {
   const [previewZoom, setPreviewZoom] = useState(0.9)
   const [toastMsg, setToastMsg] = useState('')
   const viewportWidth = useViewportWidth()
-  const isNarrow = viewportWidth <= 860
+  const isNarrow = viewportWidth <= 1120
   const [leftOpen, setLeftOpen] = useState(false)
   const [rightOpen, setRightOpen] = useState(false)
   const [leftCollapsed, setLeftCollapsed] = useState(false)
+  const [pagePanelOpen, setPagePanelOpen] = useState(false)
+  const [thumbHover, setThumbHover] = useState(null)
   const viewportRef = useRef(null)
+  const canvasRef = useRef(null)
   const toastTimer = useRef(null)
   const sealInputRef = useRef(null)
   const sealImageRef = useRef(doc.sealImage || '')
@@ -363,6 +424,7 @@ export default function App() {
       tableId: res.tableId || '',
       tableName: res.tableName || '当前数据表',
       fields: res.fields || [],
+      linkedFields: res.linkedFields || {},
       records: list,
       totalRecords: res.totalRecords ?? list.length,
       error: null,
@@ -468,7 +530,8 @@ export default function App() {
         getFeishuSelectedRecordIds().then((ids) => {
           if (cancelled) return
           const valid = (ids || []).filter((id) => recordsRef.current.some((r) => rid(r) === id))
-          if (valid.length) setSelectedIds(valid)
+          if (valid.length > 1) setSelectedIds(valid)
+          else if (valid.length === 1 && selectedIdsRef.current.length <= 1) setSelectedIds(valid)
           else if (recordId && selectedIdsRef.current.length <= 1) setSelectedIds([recordId])
         })
       },
@@ -520,6 +583,21 @@ export default function App() {
   const records = data.records || []
   const safeIndex = records.length ? clamp(currentIndex, 0, records.length - 1) : 0
   const currentRecord = records[safeIndex] || {}
+  const archiveFields = useMemo(
+    () =>
+      (data.fields || [])
+        .filter((f) => f.attachment || f.type === 'image' || /附件|存档/.test(f.name))
+        .map((f) => f.name),
+    [data.fields],
+  )
+  const changeArchiveField = useCallback((name) => {
+    setArchiveField(name)
+    try {
+      localStorage.setItem('paiban.archiveField.v1', name || '')
+    } catch (e) {
+      // ignore
+    }
+  }, [])
 
   const selectRecordIndex = useCallback(
     (idx) => {
@@ -555,13 +633,18 @@ export default function App() {
   const selectedElement = activeTemplate?.elements?.find((el) => el.id === selectedElementId) || null
 
   const updateActive = useCallback(
-    (updater, options) => {
+    (updater, options = {}) => {
+      const active = templates.find((t) => t.id === doc.activeId)
+      if (active?.locked && !options.force) {
+        toast('模板已锁定，请先在右侧「模板」中解锁编辑')
+        return
+      }
       history.update((d) => ({
         ...d,
         templates: d.templates.map((t) => (t.id === d.activeId ? updater(t) : t)),
       }), options)
     },
-    [history],
+    [history, templates, doc.activeId, toast],
   )
 
   const selectTemplate = useCallback(
@@ -827,14 +910,56 @@ export default function App() {
     toast('已取消放置模块')
   }, [placingModule, toast])
 
+  const insertTokenIntoCurrentText = useCallback(
+    (token) => {
+      if (canvasRef.current?.insertToken(token)) {
+        toast(`已插入变量 ${token}`)
+        return true
+      }
+      if (!activeTemplate.locked && selectedElement?.type === 'text') {
+        onChangeElement({ ...selectedElement, text: `${selectedElement.text || ''}${token}` })
+        toast(`已插入变量 ${token}`)
+        return true
+      }
+      return false
+    },
+    [activeTemplate.locked, selectedElement, onChangeElement, toast],
+  )
+
   const insertField = useCallback(
     (field) => {
       let el
+      if (field.type !== 'image' && field.type !== 'array' && field.type !== 'link') {
+        if (insertTokenIntoCurrentText(`{{${field.name}}}`)) return
+      }
       if (field.type === 'image') {
         el = makeElement('image', { field: field.name })
       } else if (field.type === 'array') {
         const base = makeElement('table')
         base.table = { ...base.table, mode: 'array', field: field.name, showSeq: true }
+        base.w = Math.min(base.w, activeTemplate.page.width - 24)
+        el = base
+      } else if (field.type === 'link') {
+        const base = makeElement('table')
+        const meta = data.linkedFields?.[field.name]
+        const cols = meta?.fields?.length
+          ? meta.fields
+              .filter((f) => f.type !== 'link')
+              .map((f) => ({
+                field: f.name,
+                label: f.name,
+                width: /金额|单价|数量|序号|日期/.test(f.name) ? 18 : 28,
+              }))
+          : base.table.columns
+        base.table = {
+          ...base.table,
+          mode: 'loop',
+          loopField: field.name,
+          field: field.name,
+          columns: cols,
+          showSeq: true,
+          minRows: 4,
+        }
         base.w = Math.min(base.w, activeTemplate.page.width - 24)
         el = base
       } else {
@@ -843,8 +968,33 @@ export default function App() {
       addElementWith(el)
       toast(`已插入字段「${field.name}」`)
     },
-    [activeTemplate, addElementWith, toast],
+    [activeTemplate, addElementWith, data.linkedFields, insertTokenIntoCurrentText, toast],
   )
+
+  const insertVariable = useCallback(
+    (key) => {
+      if (insertTokenIntoCurrentText(`{{${key}}}`)) return
+      const el = makeElement('text', {
+        text: `{{${key}}}`,
+        w: Math.min(70, activeTemplate.page.width - 30),
+        h: 7,
+      })
+      addElementWith(el)
+      toast(`已插入系统变量 {{${key}}}`)
+    },
+    [activeTemplate, addElementWith, insertTokenIntoCurrentText, toast],
+  )
+
+  const insertSeq = useCallback(() => {
+    if (insertTokenIntoCurrentText('[#]')) return
+    const el = makeElement('text', {
+      text: '[#]',
+      w: 20,
+      h: 7,
+    })
+    addElementWith(el)
+    toast('已插入自动序号 [#]')
+  }, [activeTemplate, addElementWith, insertTokenIntoCurrentText, toast])
 
   const deleteElement = useCallback(
     (id) => {
@@ -933,7 +1083,7 @@ export default function App() {
           ...(t.signatures || {}),
           [elId]: { ...((t.signatures || {})[elId] || {}), [key]: { dataUrl, signedAt: Date.now() } },
         },
-      }))
+      }), { force: true })
       setSignTarget(null)
       bumpUsage('signatures', 1)
       toast('签名已保存，将随打印 / PDF 导出')
@@ -952,7 +1102,7 @@ export default function App() {
         if (Object.keys(nextGroup).length) next[elId] = nextGroup
         else delete next[elId]
         return { ...t, signatures: next }
-      })
+      }, { force: true })
       setSignTarget(null)
       toast('签名已清除')
     },
@@ -966,7 +1116,7 @@ export default function App() {
         const next = { ...t.signatures }
         delete next[elId]
         return { ...t, signatures: next }
-      })
+      }, { force: true })
       toast('已清除该签名区的所有签名')
     },
     [updateActive, toast],
@@ -1078,7 +1228,7 @@ export default function App() {
           signatures[elId] = group
         })
         return { ...t, signatures }
-      })
+      }, { force: true })
       bumpUsage('signatures', keys.length * valid.length)
       bumpUsage('batchSigns', 1)
       return { records: keys.length, signatures: keys.length * valid.length }
@@ -1121,19 +1271,32 @@ export default function App() {
     [activeTemplate, updateActive, toast],
   )
 
-  const newTemplate = useCallback(() => {
+  const newTemplate = useCallback((rawOptions) => {
+    const options =
+      rawOptions && typeof rawOptions === 'object' && !rawOptions.nativeEvent ? rawOptions : {}
     const tpl = buildBlankTemplate(activeTemplate?.dataset || 'inventory')
     const existing = new Set(templates.map((t) => t.name))
-    if (existing.has(tpl.name)) {
+    const requestedName = String(options.name || '').trim()
+    if (requestedName) {
+      tpl.name = existing.has(requestedName) ? `${requestedName} ${Date.now().toString(36).slice(-3)}` : requestedName
+    } else if (existing.has(tpl.name)) {
       let n = 2
       while (existing.has(`${tpl.name} ${n}`)) n += 1
       tpl.name = `${tpl.name} ${n}`
     }
+    tpl.templateType = options.templateType || 'online'
+    tpl.pageMode = options.pageMode || 'standard'
+    if (options.orientation === 'landscape' && tpl.page.width < tpl.page.height) {
+      tpl.page = { ...tpl.page, width: tpl.page.height, height: tpl.page.width }
+    }
+    tpl.orientation = options.orientation || (tpl.page.width > tpl.page.height ? 'landscape' : 'portrait')
     history.update((d) => ({ ...d, templates: [...d.templates, tpl], activeId: tpl.id }))
     setSelectedElementId(null)
-    setLeftTab('templates')
+    setLeftTab('data')
     if (isNarrow) setLeftOpen(false)
-    toast('已新建空白排版')
+    const typeLabel =
+      options.pageMode === 'label' ? '标签排版' : options.pageMode === 'continuous' ? '连续多页排版' : '空白排版'
+    toast(`已新建${typeLabel}`)
   }, [activeTemplate, history, templates, toast, isNarrow])
 
   const duplicateTemplate = useCallback(
@@ -1144,6 +1307,7 @@ export default function App() {
       copy.id = uid('tpl')
       copy.builtin = false
       copy.draft = true
+      copy.trashed = false
       delete copy.scenarioId
       copy.name = `${src.name} 副本`
       history.update((d) => {
@@ -1158,23 +1322,91 @@ export default function App() {
     [history, templates, toast],
   )
 
-  const deleteTemplate = useCallback(
+  const renameTemplateById = useCallback(
+    (id, nextName) => {
+      const name = String(nextName || '').trim()
+      const tpl = templates.find((t) => t.id === id)
+      if (!tpl || !name) return
+      history.update((d) => ({
+        ...d,
+        templates: d.templates.map((t) => (t.id === id ? { ...t, name, updatedAt: Date.now() } : t)),
+      }))
+      toast(`已重命名为「${name}」`)
+    },
+    [history, templates, toast],
+  )
+
+  const trashTemplate = useCallback(
+    (id) => {
+      const tpl = templates.find((t) => t.id === id)
+      if (!tpl) return
+      history.update((d) => {
+        const templatesNext = d.templates.map((t) =>
+          t.id === id ? { ...t, trashed: true, trashedAt: Date.now() } : t,
+        )
+        let activeId = d.activeId
+        if (activeId === id) {
+          const fallback = templatesNext.find((t) => !t.trashed)
+          activeId = fallback?.id || id
+        }
+        return { ...d, templates: templatesNext, activeId }
+      })
+      toast(`已将「${tpl.name}」移入废纸篓`)
+    },
+    [history, templates, toast],
+  )
+
+  const restoreTemplate = useCallback(
+    (id) => {
+      const tpl = templates.find((t) => t.id === id)
+      if (!tpl) return
+      history.update((d) => ({
+        ...d,
+        templates: d.templates.map((t) =>
+          t.id === id ? { ...t, trashed: false, trashedAt: undefined } : t,
+        ),
+      }))
+      toast(`已恢复「${tpl.name}」`)
+    },
+    [history, templates, toast],
+  )
+
+  const purgeTemplate = useCallback(
     (id) => {
       const tpl = templates.find((t) => t.id === id)
       if (!tpl || tpl.builtin) return
-      if (!window.confirm(`确定删除模板「${tpl.name}」吗？`)) return
+      if (!window.confirm(`彻底删除模板「${tpl.name}」？删除后无法恢复。`)) return
       history.update((d) => {
         const next = d.templates.filter((t) => t.id !== id)
         return {
           ...d,
           templates: next,
-          activeId: d.activeId === id ? next[0]?.id : d.activeId,
+          activeId: d.activeId === id ? next.find((t) => !t.trashed)?.id || next[0]?.id : d.activeId,
         }
       })
       setSelectedElementId(null)
-      toast('模板已删除')
+      toast('模板已彻底删除')
     },
     [history, templates, toast],
+  )
+
+  const deleteTemplate = useCallback(
+    (id) => {
+      const tpl = templates.find((t) => t.id === id)
+      if (!tpl || tpl.builtin) return
+      trashTemplate(id)
+    },
+    [templates, trashTemplate],
+  )
+
+  const exportTemplateById = useCallback(
+    (id) => {
+      const tpl = templates.find((t) => t.id === id)
+      if (!tpl) return
+      downloadJson(`${tpl.name || '排版模板'}.json`, tpl)
+      toast(`已导出模板「${tpl.name}」`)
+    },
+    [templates, toast],
   )
 
   const importTemplate = useCallback(
@@ -1460,11 +1692,77 @@ export default function App() {
       }
       history.update((d) => ({
         ...d,
-        templates: d.templates.map((t) => (t.id === targetId ? { ...t, draft: false } : t)),
+        templates: d.templates.map((t) =>
+          t.id === targetId
+            ? {
+                ...t,
+                draft: false,
+                version: bumpTemplateVersion(t.version),
+                updatedAt: Date.now(),
+                history: [makeVersionSnapshot(t), ...(t.history || [])].slice(0, 8),
+              }
+            : t,
+        ),
       }))
       toast(`已保存「${tpl.name}」到「我的模板」`)
     },
     [doc.activeId, templates, history, toast],
+  )
+
+  const saveVersionSnapshot = useCallback(() => {
+    updateActive(
+      (t) => ({
+        ...t,
+        version: bumpTemplateVersion(t.version),
+        updatedAt: Date.now(),
+        history: [makeVersionSnapshot(t), ...(t.history || [])].slice(0, 8),
+      }),
+      { force: true },
+    )
+    toast('已保存当前版本')
+  }, [updateActive, toast])
+
+  const restoreVersion = useCallback(
+    (versionId) => {
+      const tpl = templates.find((t) => t.id === doc.activeId)
+      const snap = (tpl?.history || []).find((h) => h.id === versionId)
+      if (!snap) return
+      updateActive(
+        (t) => ({
+          ...t,
+          name: snap.name || t.name,
+          page: JSON.parse(JSON.stringify(snap.page || t.page)),
+          elements: JSON.parse(JSON.stringify(snap.elements || t.elements)),
+          version: bumpTemplateVersion(t.version),
+          updatedAt: Date.now(),
+        }),
+        { force: true },
+      )
+      toast(`已恢复到历史版本（${new Date(snap.savedAt).toLocaleString('zh-CN', { hour12: false })}）`)
+    },
+    [templates, doc.activeId, updateActive, toast],
+  )
+
+  const toggleTemplateLock = useCallback(() => {
+    const tpl = templates.find((t) => t.id === doc.activeId)
+    const nextLocked = !tpl?.locked
+    updateActive((t) => ({ ...t, locked: nextLocked }), { force: true })
+    setSelectedElementId(null)
+    toast(nextLocked ? '模板已锁定，画布与属性编辑已禁用' : '已解锁模板编辑')
+  }, [templates, doc.activeId, updateActive, toast])
+
+  const toggleTemplateLockById = useCallback(
+    (id) => {
+      const tpl = templates.find((t) => t.id === id)
+      if (!tpl) return
+      const nextLocked = !tpl.locked
+      history.update((d) => ({
+        ...d,
+        templates: d.templates.map((t) => (t.id === id ? { ...t, locked: nextLocked } : t)),
+      }))
+      toast(nextLocked ? `已锁定「${tpl.name}」` : `已解锁「${tpl.name}」`)
+    },
+    [templates, history, toast],
   )
 
   const exportTemplate = useCallback(() => {
@@ -1491,6 +1789,8 @@ export default function App() {
         const valid = (ids || []).filter((id) => records.some((r) => rid(r) === id))
         if (!valid.length) return
         const cur = selectedIdsRef.current
+        // 多选（>1）以表格选中行为准；单选不覆盖通过「选择记录」弹窗选出的多页
+        if (valid.length === 1 && cur.length > 1) return
         const same =
           valid.length === cur.length && valid.every((id, i) => id === cur[i])
         if (!same) setSelectedIds(valid)
@@ -1522,6 +1822,86 @@ export default function App() {
     [activeTemplate, previewRecords, records, doc.sealImage],
   )
 
+  const previewPages = useMemo(() => {
+    if (!batchMode || batchLayout !== 'label') return pages
+    return pages.map((p, i) => ({
+      ...p,
+      ctx: { ...(p.ctx || {}), tagLabel: recordLabel(p.record, p.ctx?.index ?? i) },
+    }))
+  }, [pages, batchMode, batchLayout])
+
+  const batchCopyCount = batchMode ? Math.max(1, Math.min(20, Math.floor(Number(batchCopies) || 1))) : 1
+
+  const outputPages = useMemo(() => {
+    if (batchCopyCount <= 1) return previewPages
+    return previewPages.flatMap((p) => Array.from({ length: batchCopyCount }, () => p))
+  }, [previewPages, batchCopyCount])
+
+  const applySelectedRecordIds = useCallback(
+    (ids) => {
+      const valid = (ids || []).filter((id) => records.some((r) => rid(r) === id))
+      if (valid.length) setSelectedIds(valid)
+      return valid.length
+    },
+    [records],
+  )
+
+  const pickFeishuRows = useCallback(async () => {
+    if (data.source !== 'feishu') return 0
+    const picked = await pickFeishuRecordIds()
+    const count = applySelectedRecordIds(picked)
+    if (count) {
+      setPrintScope('selected')
+      toast(`已选择 ${count} 条记录`)
+    } else {
+      toast('未选择记录')
+    }
+    return count
+  }, [data.source, applySelectedRecordIds, toast])
+
+  const changePrintScope = useCallback(
+    async (nextScope) => {
+      setPrintScope(nextScope)
+      if (nextScope !== 'selected' || data.source !== 'feishu') return
+      const baseIds = await getFeishuSelectedRecordIds()
+      if (applySelectedRecordIds(baseIds) > 1) return
+      const picked = await pickFeishuRecordIds()
+      const count = applySelectedRecordIds(picked)
+      if (count) {
+        toast(`已选择 ${count} 条记录`)
+        return
+      }
+      if (applySelectedRecordIds(baseIds) === 1) {
+        toast('当前仅识别到 1 条，可点「选择记录」多选')
+        return
+      }
+      setPrintScope('current')
+      toast('请在表格中选中行，或点击「选择记录」')
+    },
+    [data.source, applySelectedRecordIds, toast],
+  )
+
+  const toggleBatchMode = useCallback(() => {
+    setBatchMode((v) => {
+      const next = !v
+      if (next) {
+        setPrintScope('selected')
+        if (data.source === 'feishu') {
+          getFeishuSelectedRecordIds().then((ids) => {
+            const valid = (ids || []).filter((id) => records.some((r) => rid(r) === id))
+            if (valid.length) setSelectedIds(valid)
+            else if (!selectedIdsRef.current.length) setSelectedIds(records.map(rid))
+          })
+        } else if (!selectedIdsRef.current.length) {
+          setSelectedIds(records.map(rid))
+        }
+      } else {
+        setPrintScope('current')
+      }
+      return next
+    })
+  }, [records, data.source])
+
   const handlePrint = useCallback(() => {
     bumpUsage('prints', 1)
     const prevTitle = document.title
@@ -1541,10 +1921,180 @@ export default function App() {
     }
   }, [mode, activeTemplate, bumpUsage])
 
-  const handleDownload = useCallback(() => {
-    toast('在打印对话框中选择「另存为 PDF」即可下载')
-    handlePrint()
-  }, [handlePrint, toast])
+  const handleDownload = useCallback(async () => {
+    if (pdfBusy) return
+    setPdfBusy(true)
+    try {
+      if (mode !== 'preview') {
+        setMode('preview')
+        await new Promise((r) => setTimeout(r, 380))
+      }
+      const blob = await exportPagesToPdfBlob({})
+      const fileName = `${(activeTemplate?.name || '大族智排').replace(/[\\/:*?"<>|]/g, '_')}.pdf`
+      downloadBlob(blob, fileName)
+      bumpUsage('downloads', 1)
+      toast(`已生成 PDF（${outputPages.length} 页）并开始下载`)
+    } catch (e) {
+      toast(`直接生成 PDF 失败：${e?.message || e}，已切换系统打印`)
+      handlePrint()
+    } finally {
+      setPdfBusy(false)
+    }
+  }, [pdfBusy, mode, activeTemplate, outputPages.length, bumpUsage, toast, handlePrint])
+
+  const handleDownloadPng = useCallback(async () => {
+    if (pdfBusy) return
+    setPdfBusy(true)
+    try {
+      if (mode !== 'preview') {
+        setMode('preview')
+        await new Promise((r) => setTimeout(r, 380))
+      }
+      const { blobs } = await renderPagesToPng({})
+      const baseName = (activeTemplate?.name || '大族智排').replace(/[\\/:*?"<>|]/g, '_')
+      blobs.forEach((blob, i) => {
+        const fileName = blobs.length > 1 ? `${baseName}-${i + 1}.png` : `${baseName}.png`
+        downloadBlob(blob, fileName)
+      })
+      bumpUsage('downloads', 1)
+      toast(`已生成 PNG 图片（${blobs.length} 张）并开始下载`)
+    } catch (e) {
+      toast(`生成图片失败：${e?.message || e}`)
+    } finally {
+      setPdfBusy(false)
+    }
+  }, [pdfBusy, mode, activeTemplate, bumpUsage, toast])
+
+  const handleArchivePdf = useCallback(async () => {
+    if (pdfBusy) return
+    if (data.source !== 'feishu') {
+      toast('写入附件需在飞书多维表格插件内使用，演示数据仅支持下载 PDF')
+      return
+    }
+    if (!pages.length) {
+      toast('当前没有可写入的页面')
+      return
+    }
+    setPdfBusy(true)
+    try {
+      const fieldName = archiveField || '大族智排附件'
+      const createField = !archiveField
+      let ok = 0
+      let lastErr = ''
+      for (let i = 0; i < pages.length; i += 1) {
+        const rec = pages[i].record
+        const recordId = rec?.recordId || rec?.__recordId
+        if (!recordId) continue
+        try {
+          const blob = await exportPagesToPdfBlob({ pageIndexes: [i] })
+          const safeName = (activeTemplate?.name || '排版打印').replace(/[\\/:*?"<>|]/g, '_')
+          const fileName = `${safeName}-${String(recordLabel(rec, i)).replace(/[\\/:*?"<>|]/g, '_')}.pdf`
+          await uploadFileToRecord({ recordId, fieldName, blob, fileName, createField })
+          ok += 1
+        } catch (err) {
+          lastErr = err?.message || String(err)
+        }
+      }
+      if (ok > 0) {
+        bumpUsage('attachments', ok)
+        toast(`已生成 PDF 并写入 ${ok} 条记录的「${fieldName}」附件`)
+        if (!archiveField) {
+          changeArchiveField(fieldName)
+          refreshData()
+        }
+      } else {
+        toast(`写入附件失败：${lastErr || '没有可写入的记录'}`)
+      }
+    } catch (e) {
+      toast(`写入附件失败：${e?.message || e}`)
+    } finally {
+      setPdfBusy(false)
+    }
+  }, [pdfBusy, data.source, pages, archiveField, activeTemplate, bumpUsage, changeArchiveField, refreshData, toast])
+
+  const syncSignTaskSignatures = useCallback(
+    (task) => {
+      const sigs = task?.template?.signatures
+      if (!sigs) return
+      updateActive((t) => {
+        const nextSig = { ...(t.signatures || {}) }
+        Object.entries(sigs).forEach(([elId, byKey]) => {
+          nextSig[elId] = { ...(nextSig[elId] || {}), ...(byKey || {}) }
+        })
+        return { ...t, signatures: nextSig }
+      }, { force: true })
+    },
+    [updateActive],
+  )
+
+  const archiveSignedPdfFromTask = useCallback(
+    async (task) => {
+      if (!task?.token) return
+      if (data.source !== 'feishu') {
+        toast('写入附件需在飞书多维表格插件内使用，演示数据仅支持下载已签 PDF')
+        return
+      }
+      setPdfBusy(true)
+      try {
+        let blob = null
+        try {
+          blob = await fetchSignedPdfBlob(task.token)
+        } catch (e) {
+          blob = null
+        }
+        if (!blob) {
+          await new Promise((r) => setTimeout(r, 320))
+          blob = await exportPagesToPdfBlob({})
+        }
+        const fieldName = archiveField || '大族智排附件'
+        const createField = !archiveField
+        let ok = 0
+        for (const rec of task.records || []) {
+          const recordId = rec?.recordId || rec?.__recordId
+          if (!recordId) continue
+          const safeName = (task.template?.name || '文档').replace(/[\\/:*?"<>|]/g, '_')
+          await uploadFileToRecord({
+            recordId,
+            fieldName,
+            blob,
+            fileName: `${safeName}-已签.pdf`,
+            createField,
+          })
+          ok += 1
+        }
+        if (ok > 0) {
+          bumpUsage('attachments', ok)
+          toast(`已把已签 PDF 写入 ${ok} 条记录的「${fieldName}」附件`)
+          if (!archiveField) {
+            changeArchiveField(fieldName)
+            refreshData()
+          }
+        } else {
+          toast('没有可写入附件的记录')
+        }
+      } catch (e) {
+        toast(`写入已签 PDF 失败：${e?.message || e}`)
+      } finally {
+        setPdfBusy(false)
+      }
+    },
+    [data.source, archiveField, bumpUsage, changeArchiveField, refreshData, toast],
+  )
+
+  const handlePublishAutomation = useCallback(async () => {
+    if (automationBusy) return
+    setAutomationBusy(true)
+    try {
+      const res = await publishAutomationTemplate(activeTemplate)
+      setAutomationInfo(res)
+      bumpUsage('automation', 1)
+      toast(`已发布模板到自动化服务（模板 ID：${res.templateId}）`)
+    } catch (e) {
+      toast(`发布模板失败：${e?.message || e}`)
+    } finally {
+      setAutomationBusy(false)
+    }
+  }, [automationBusy, activeTemplate, bumpUsage, toast])
 
   // 键盘快捷键
   useEffect(() => {
@@ -1605,10 +2155,26 @@ export default function App() {
   }
   const noRecords = records.length === 0
 
+  const pageInfo = (() => {
+    const p = activeTemplate.page || {}
+    const landscape = p.width > p.height
+    const preset = PAGE_PRESETS.filter((x) => x.key !== 'custom').find(
+      (x) =>
+        (Math.abs(p.width - x.w) < 0.2 && Math.abs(p.height - x.h) < 0.2) ||
+        (Math.abs(p.width - x.h) < 0.2 && Math.abs(p.height - x.w) < 0.2),
+    )
+    return { label: preset ? preset.key : 'Custom', landscape }
+  })()
+  const pageLabel = pageInfo.label
+  const isLandscape = pageInfo.landscape
+  const thumbPxW = (activeTemplate.page?.width || 210) * PX_PER_MM
+  const thumbPxH = (activeTemplate.page?.height || 297) * PX_PER_MM
+  const popScale = Math.min(306 / thumbPxW, 420 / thumbPxH)
+
   const previewFit = useMemo(() => {
     if (!activeTemplate) return 1
     const pagePxW = activeTemplate.page.width * PX_PER_MM
-    const avail = Math.max(180, viewportWidth - (isNarrow ? 26 : 96))
+    const avail = Math.max(180, viewportWidth - (isNarrow ? 26 : 220))
     return Math.round(Math.min(1, Math.max(0.25, avail / pagePxW)) * 100) / 100
   }, [activeTemplate, viewportWidth, isNarrow])
 
@@ -1630,8 +2196,25 @@ export default function App() {
 
   return (
     <>
+      {showAuthGate && (
+        <AuthGate
+          onAuthed={(next) => {
+            setAuth(next)
+            setShowAuthGate(false)
+            setProfile((p) => ({
+              ...p,
+              name: next.userName || p.name,
+              company: next.tenantName || p.company,
+            }))
+          }}
+          onSkip={() => {
+            setShowAuthGate(false)
+            setAuth((cur) => cur || { loggedIn: false, demo: true, plan: 'team', tenantName: '演示组织' })
+          }}
+        />
+      )}
       <div id="app-shell" className="app-shell">
-        {!(isNarrow && mode === 'preview') && (
+        {isNarrow && mode !== 'preview' && (
           <TopBar
             template={activeTemplate}
             onRenameTemplate={(name) => updateTemplateMeta({ name })}
@@ -1680,8 +2263,52 @@ export default function App() {
           />
         )}
 
+        {!isNarrow && mode === 'preview' && (
+          <RefTabsBar
+            title={currentRecord ? recordLabel(currentRecord, safeIndex) : activeTemplate.name}
+            onDetail={() =>
+              toast(
+                `当前记录：${currentRecord ? recordLabel(currentRecord, safeIndex) : '暂无记录'} · 数据表：${data.tableName || '演示数据'}，共 ${records.length} 条记录、${(data.fields || []).length} 个字段`,
+              )
+            }
+            onHistory={() => {
+              setMode('design')
+              setSelectedElementId(null)
+              setPagePanelOpen(true)
+              toast('可在右侧「页面设置 → 模板 → 历史版本」中查看和恢复版本')
+            }}
+            onAddPlugin={() => toast('请在飞书多维表格中继续添加其他插件；当前已打开「排版打印」插件')}
+          />
+        )}
+
+        {!isNarrow && mode === 'design' && (
+          <EditorBar
+            template={activeTemplate}
+            selectedEl={selectedElement}
+            onChangeElement={onChangeElement}
+            onRenameTemplate={(name) => updateTemplateMeta({ name })}
+            onExit={() => {
+              setMode('preview')
+              setSelectedElementId(null)
+              setSignTarget(null)
+              setPagePanelOpen(false)
+            }}
+            canUndo={history.past.length > 0}
+            canRedo={history.future.length > 0}
+            onUndo={history.undo}
+            onRedo={history.redo}
+            pageLabel={`${pageLabel} / ${isLandscape ? '横向' : '纵向'}`}
+            onModifyPage={() => {
+              setSelectedElementId(null)
+              setPagePanelOpen(true)
+            }}
+            onSaveTemplate={saveTemplate}
+            onToast={toast}
+          />
+        )}
+
         <div className="workspace">
-          {!isNarrow && leftCollapsed && (
+          {!isNarrow && leftCollapsed && mode === 'design' && (
             <div className="left-rail">
               <button
                 className="icon-btn"
@@ -1698,33 +2325,54 @@ export default function App() {
               isNarrow && leftOpen ? 'open' : ''
             } ${!isNarrow && leftCollapsed ? 'collapsed' : ''}`}
           >
-            <LeftPanel
-            tab={leftTab}
-            setTab={setLeftTab}
-            data={data}
-            selectedIds={selectedIds}
-            onToggleRecord={toggleRecord}
-            onSelectAll={selectAllRecords}
-            onSelectNone={selectNoneRecords}
-            onInsertField={insertField}
-            onAddElement={addElement}
-            onInsertModule={insertModule}
-            onRefreshData={refreshData}
-            onCollapse={() => {
-              if (isNarrow) setLeftOpen(false)
-              else setLeftCollapsed(true)
-            }}
-            logoKey={doc.logoKey || DEFAULT_LOGO_KEY}
-            hasSeal={!!doc.sealImage}
-            onImportSeal={() => pickSeal()}
-            moduleCtx={{
-              fields: data.fields || [],
-              record: currentRecord,
-              tableName: data.tableName || '',
-              logoKey: doc.logoKey || DEFAULT_LOGO_KEY,
-              sealImage: doc.sealImage || '',
-            }}
-            />
+            {!isNarrow && mode === 'preview' && (
+              <TemplateRail
+                templates={templates}
+                activeId={activeTemplate.id}
+                activeTemplate={activeTemplate}
+                profile={profile}
+                onSelect={selectTemplate}
+                onNew={newTemplate}
+                onOpenTemplates={() => setTemplateModalOpen(true)}
+                onToggleLock={toggleTemplateLock}
+                onOpenUser={() => setUserModalOpen(true)}
+                onToast={toast}
+              />
+            )}
+            {(isNarrow || mode === 'design') && (
+              <LeftPanel
+                tab={leftTab}
+                setTab={setLeftTab}
+                variant={!isNarrow && mode === 'design' ? 'ref' : 'default'}
+                data={data}
+                selectedIds={selectedIds}
+                onToggleRecord={toggleRecord}
+                onSelectAll={selectAllRecords}
+                onSelectNone={selectNoneRecords}
+                onInsertField={insertField}
+                onInsertVariable={insertVariable}
+                onInsertSeq={insertSeq}
+                onToast={toast}
+                onAddElement={addElement}
+                onInsertModule={insertModule}
+                onRefreshData={refreshData}
+                onOpenTemplates={() => setTemplateModalOpen(true)}
+                onCollapse={() => {
+                  if (isNarrow) setLeftOpen(false)
+                  else setLeftCollapsed(true)
+                }}
+                logoKey={doc.logoKey || DEFAULT_LOGO_KEY}
+                hasSeal={!!doc.sealImage}
+                onImportSeal={() => pickSeal()}
+                moduleCtx={{
+                  fields: data.fields || [],
+                  record: currentRecord,
+                  tableName: data.tableName || '',
+                  logoKey: doc.logoKey || DEFAULT_LOGO_KEY,
+                  sealImage: doc.sealImage || '',
+                }}
+              />
+            )}
           </div>
 
           {isNarrow && (leftOpen || rightOpen) && (
@@ -1739,26 +2387,136 @@ export default function App() {
 
           {mode === 'design' ? (
             <>
-              <main
-                className="canvas-viewport"
-                ref={viewportRef}
-                onPointerDown={(e) => {
-                  if (e.target === e.currentTarget) setSelectedElementId(null)
-                }}
-              >
-                <div className="canvas-topline">
-                  <span className="canvas-hint">
-                    <Icon name="sparkle" size={13} />
-                    {records.length
-                      ? `正在编辑「${activeTemplate.name}」 · 第 ${safeIndex + 1} / ${records.length} 条记录`
-                      : `正在编辑「${activeTemplate.name}」 · 暂无记录`}
-                    {loadingData ? ' · 正在连接飞书数据…' : ''}
-                    {data.source === 'feishu' && !loadingData && !records.length
-                      ? ' · 请先在多维表格中添加记录'
-                      : ''}
-                  </span>
-                  <span className="canvas-subhint">拖动元素排版 · 选中后右角缩放 · Delete 删除</span>
-                </div>
+              <div className={`design-shell ${!isNarrow && pagePanelOpen ? 'with-right' : ''}`}>
+                {records.length > 0 && (
+                  <div className="design-pages" role="tablist" aria-label="页面缩略图">
+                    {records.slice(0, 24).map((rec, idx) => {
+                      const pw = activeTemplate.page.width * PX_PER_MM
+                      const ph = activeTemplate.page.height * PX_PER_MM
+                      const maxW = isNarrow ? 40 : 94
+                      const maxH = isNarrow ? 55 : 129
+                      const sc = Math.min(maxW / pw, maxH / ph)
+                      const thumbCtx = {
+                        allRecords: records,
+                        recordCount: records.length,
+                        index: idx,
+                        sealImage: doc.sealImage || '',
+                        pageNo: idx + 1,
+                        totalPages: records.length,
+                        templateName: activeTemplate.name || '',
+                      }
+                      return (
+                        <button
+                          key={rid(rec) || idx}
+                          type="button"
+                          className={`design-page-thumb ${idx === safeIndex ? 'active' : ''}`}
+                          onClick={() => {
+                            selectRecordIndex(idx)
+                            setSelectedElementId(null)
+                            setThumbHover(null)
+                          }}
+                          onMouseEnter={() => setThumbHover(idx)}
+                          onMouseLeave={() => setThumbHover((cur) => (cur === idx ? null : cur))}
+                          onFocus={() => setThumbHover(idx)}
+                          onBlur={() => setThumbHover((cur) => (cur === idx ? null : cur))}
+                          title={`第 ${idx + 1} 页 · ${recordLabel(rec, idx)}`}
+                        >
+                          <span
+                            className="design-page-mini"
+                            style={{ width: `${pw * sc}px`, height: `${ph * sc}px` }}
+                          >
+                            <span
+                              className="design-page-mini-inner"
+                              style={{
+                                width: `${pw}px`,
+                                height: `${ph}px`,
+                                transform: `scale(${sc})`,
+                                transformOrigin: 'top left',
+                              }}
+                            >
+                              <Sheet
+                                template={activeTemplate}
+                                record={rec}
+                                ctx={thumbCtx}
+                                sigKey={sigKeyOf(rec, `__row_${idx}`)}
+                                mode="print"
+                              />
+                            </span>
+                          </span>
+                          <span className="design-page-meta">
+                            <span className="design-page-num">{idx + 1}</span>
+                            {!isNarrow && (
+                              <span className="design-page-name">{recordLabel(rec, idx)}</span>
+                            )}
+                          </span>
+                        </button>
+                      )
+                    })}
+                    {records.length > 24 && <span className="design-pages-more">+{records.length - 24}</span>}
+                    <span className="design-pages-label">Page</span>
+                  </div>
+                )}
+                {!isNarrow && thumbHover !== null && records[thumbHover] && (
+                  <div className="design-page-pop" aria-hidden="true">
+                    <div
+                      className="design-page-pop-paper"
+                      style={{
+                        width: `${thumbPxW * popScale}px`,
+                        height: `${thumbPxH * popScale}px`,
+                      }}
+                    >
+                      <div
+                        style={{
+                          width: `${thumbPxW}px`,
+                          height: `${thumbPxH}px`,
+                          transform: `scale(${popScale})`,
+                          transformOrigin: 'top left',
+                        }}
+                      >
+                        <Sheet
+                          template={activeTemplate}
+                          record={records[thumbHover]}
+                          ctx={{
+                            allRecords: records,
+                            recordCount: records.length,
+                            index: thumbHover,
+                            sealImage: doc.sealImage || '',
+                            pageNo: thumbHover + 1,
+                            totalPages: records.length,
+                            templateName: activeTemplate.name || '',
+                          }}
+                          sigKey={sigKeyOf(records[thumbHover], `__row_${thumbHover}`)}
+                          mode="print"
+                        />
+                      </div>
+                    </div>
+                    <div className="design-page-pop-caption">
+                      第 {thumbHover + 1} 页 · {recordLabel(records[thumbHover], thumbHover)}
+                    </div>
+                  </div>
+                )}
+                <main
+                  className="canvas-viewport"
+                  ref={viewportRef}
+                  onPointerDown={(e) => {
+                    if (e.target === e.currentTarget) setSelectedElementId(null)
+                  }}
+                >
+                  <div className="canvas-topline">
+                    <span className="canvas-hint">
+                      <Icon name="sparkle" size={13} />
+                      {records.length
+                        ? `正在编辑「${activeTemplate.name}」 · 第 ${safeIndex + 1} / ${records.length} 条记录`
+                        : `正在编辑「${activeTemplate.name}」 · 暂无记录`}
+                      {loadingData ? ' · 正在连接飞书数据…' : ''}
+                      {data.source === 'feishu' && !loadingData && !records.length
+                        ? ' · 请先在多维表格中添加记录'
+                        : ''}
+                    </span>
+                    <span className="canvas-subhint">
+                      {activeTemplate.locked ? '模板已锁定 · 解锁后可编辑' : '拖动元素排版 · 选中后右角缩放 · Delete 删除'}
+                    </span>
+                  </div>
                 <div
                   className="canvas-stage"
                   style={{
@@ -1774,6 +2532,7 @@ export default function App() {
                     }}
                   >
                     <CanvasPage
+                      ref={canvasRef}
                       template={activeTemplate}
                       record={currentRecord}
                       ctx={designCtx}
@@ -1793,6 +2552,38 @@ export default function App() {
                       onCancelPlacing={cancelPlacingModule}
                     />
                   </div>
+                  {selectedElement && !activeTemplate.locked && (() => {
+                    const sc = PX_PER_MM * zoom
+                    const sw = activeTemplate.page.width * sc
+                    const sh = activeTemplate.page.height * sc
+                    const tbW = Math.min(540, Math.max(280, sw))
+                    const left = clamp(selectedElement.x * sc, 8, Math.max(8, sw - tbW))
+                    const elTop = selectedElement.y * sc
+                    const elBottom = (selectedElement.y + selectedElement.h) * sc
+                    const top = elTop >= 48 ? elTop - 44 : Math.min(elBottom + 10, Math.max(0, sh - 46))
+                    return (
+                      <DesignToolbar
+                        el={selectedElement}
+                        style={{ left: `${left}px`, top: `${Math.max(0, top)}px` }}
+                        onChangeStyle={(patch) =>
+                          onChangeElement({ ...selectedElement, style: { ...(selectedElement.style || {}), ...patch } })
+                        }
+                        onDuplicate={() => duplicateElement(selectedElement.id)}
+                        onDelete={() => deleteElement(selectedElement.id)}
+                        onOpenProps={() => setPagePanelOpen(true)}
+                      />
+                    )
+                  })()}
+                  {activeTemplate.locked && (
+                    <div className="canvas-lock-mask">
+                      <Icon name="lock" size={24} />
+                      <div className="canvas-lock-title">模板已锁定，解锁后可继续编辑</div>
+                      <button type="button" className="btn btn-primary btn-sm" onClick={toggleTemplateLock}>
+                        <Icon name="unlock" size={13} />
+                        解锁编辑
+                      </button>
+                    </div>
+                  )}
                 </div>
 
                 <div className="zoom-bar">
@@ -1812,8 +2603,9 @@ export default function App() {
                   {activeTemplate.page.width} × {activeTemplate.page.height} mm · A4 打印即用
                 </div>
               </main>
+              </div>
 
-              <div className={`panel-slot right-slot ${isNarrow ? 'drawer' : ''} ${isNarrow && rightOpen ? 'open' : ''}`}>
+              <div className={`panel-slot right-slot ${isNarrow ? 'drawer' : ''} ${isNarrow && rightOpen ? 'open' : ''} ${!isNarrow && !pagePanelOpen ? 'collapsed' : ''}`}>
                 <RightPanel
                   template={activeTemplate}
                   selectedEl={selectedElement}
@@ -1832,9 +2624,26 @@ export default function App() {
                   onLineHeightChange={handleLineHeightChange}
                   logoKey={doc.logoKey || DEFAULT_LOGO_KEY}
                   onChangeLogo={changeBrandLogo}
+                  linkedFields={data.linkedFields || {}}
+                  currentRecord={currentRecord}
+                  onDownload={handleDownload}
+                  onArchivePdf={handleArchivePdf}
+                  archiveFields={archiveFields}
+                  archiveField={archiveField}
+                  onChangeArchiveField={changeArchiveField}
+                  pdfBusy={pdfBusy}
+                  isFeishu={data.source === 'feishu'}
+                  automationInfo={automationInfo}
+                  automationBusy={automationBusy}
+                  onPublishAutomation={handlePublishAutomation}
+                  onToggleLock={toggleTemplateLock}
+                  onSaveVersion={saveVersionSnapshot}
+                  onRestoreVersion={restoreVersion}
                   sealImage={doc.sealImage || ''}
                   onImportSeal={() => pickSeal()}
                   onOpenSignFlow={() => setSignFlowOpen(true)}
+                  onToast={toast}
+                  onClose={!isNarrow ? () => { setPagePanelOpen(false); setSelectedElementId(null) } : undefined}
                 />
               </div>
             </>
@@ -1852,7 +2661,9 @@ export default function App() {
               onFitZoom={fitPreviewZoom}
               onToggleZoom={togglePreviewZoom}
               scope={printScope}
-              setScope={setPrintScope}
+              setScope={changePrintScope}
+              selectedCount={selectedIds.length}
+              onPickRecords={pickFeishuRows}
               matchedFields={matchedFields}
               totalFields={templateFields.length}
               missingFields={missingFields}
@@ -1874,6 +2685,11 @@ export default function App() {
               }}
               onPrint={handlePrint}
               onDownload={handleDownload}
+              onArchivePdf={handleArchivePdf}
+              archiveFields={archiveFields}
+              archiveField={archiveField}
+              onChangeArchiveField={changeArchiveField}
+              pdfBusy={pdfBusy}
               onUpdatePage={updatePage}
               onChangeMargin={changeMargin}
               onRenameTemplate={(name) => updateTemplateMeta({ name })}
@@ -1894,41 +2710,56 @@ export default function App() {
               onChangeLogo={changeBrandLogo}
             />
           ) : (
-            <main className="preview-viewport">
-              <div className="preview-toolbar">
-                <div className="preview-toolbar-left">
-                  <span className="preview-title">打印预览</span>
-                  <span className="preview-desc">
-                    共 {pages.length} 页 · 纸张 {activeTemplate.page.width}×{activeTemplate.page.height}mm
-                    {activeTemplate.singlePage ? ' · 整表汇总模式' : ' · 每条记录一页'}
-                  </span>
-                </div>
-                <div className="preview-toolbar-right">
-                  <span className="preview-tip">提示：点击虚线签名区可手写或上传签名照片；点「签名协作」可批量签单与发送飞书通知</span>
-                  <button
-                    className="btn btn-ghost tb-signflow-btn"
-                    onClick={() => setSignFlowOpen(true)}
-                    title="管理签名人、批量签单、发送飞书签单通知"
-                  >
-                    <Icon name="signature" size={14} />
-                    签名协作
-                  </button>
-                  <button
-                    className="btn btn-ghost tb-adapt-btn"
-                    onClick={adaptActiveTemplate}
-                    title="按当前多维表格的字段结构自动适配当前模板"
-                  >
-                    <Icon name="sparkle" size={14} />
-                    适配当前表
-                  </button>
-                  <button className="btn btn-primary" onClick={handlePrint}>
-                    <Icon name="print" size={15} />
-                    打印 / 导出 PDF
-                  </button>
-                </div>
-              </div>
+            <main className="preview-viewport ref-preview">
+              <RefPreviewHeader
+                template={activeTemplate}
+                pageLabel={pageLabel}
+                isLandscape={isLandscape}
+                records={records}
+                currentIndex={safeIndex}
+                onSelectRecordIndex={selectRecordIndex}
+                onRenameTemplate={(name) => updateTemplateMeta({ name })}
+                onEdit={() => {
+                  setMode('design')
+                  setSelectedElementId(null)
+                  setSignTarget(null)
+                  setPagePanelOpen(false)
+                }}
+                onModifyPage={() => {
+                  setMode('design')
+                  setSelectedElementId(null)
+                  setSignTarget(null)
+                  setPagePanelOpen(true)
+                }}
+                onDownload={handleDownload}
+                onDownloadPng={handleDownloadPng}
+                onPrint={handlePrint}
+                pdfBusy={pdfBusy}
+                batchMode={batchMode}
+                onToggleBatch={toggleBatchMode}
+                batchLayout={batchLayout}
+                setBatchLayout={setBatchLayout}
+                batchCopies={batchCopies}
+                setBatchCopies={setBatchCopies}
+                batchCopyCount={batchCopyCount}
+                previewCount={previewRecords.length}
+                outputCount={outputPages.length}
+                onSelectAll={selectAllRecords}
+                onSelectNone={selectNoneRecords}
+                onOpenTemplates={() => setTemplateModalOpen(true)}
+                onSaveTemplate={saveTemplate}
+                onAdaptTemplate={adaptActiveTemplate}
+                onOpenSignFlow={() => setSignFlowOpen(true)}
+                onPerfectLayout={handlePerfectLayout}
+                onOnePage={handleOnePage}
+                onOpenUser={() => setUserModalOpen(true)}
+                logoKey={doc.logoKey || DEFAULT_LOGO_KEY}
+                onChangeLogo={changeBrandLogo}
+                source={data.source}
+                onToast={toast}
+              />
               <div className="preview-mobile-hint">双击页面放大 / 缩小 · 左右滑动查看 · 右下角可缩放或点「适应宽度」</div>
-              <div className="preview-scroll">
+              <div className={`preview-scroll ${batchMode && batchLayout === 'continuous' ? 'batch-continuous' : ''}`}>
                 {missingFields.length > 0 && (
                   <div className="mismatch-banner">
                     <span>
@@ -1974,7 +2805,7 @@ export default function App() {
                     </button>
                   </div>
                 ) : (
-                  pages.map((p, i) => (
+                  previewPages.map((p, i) => (
                     <div className="preview-block" key={i}>
                       <div className="preview-label">
                         <span className="preview-label-index">{i + 1}</span>
@@ -2028,7 +2859,7 @@ export default function App() {
         </div>
       </div>
 
-      <PrintRoot template={activeTemplate} pages={pages} />
+      <PrintRoot template={activeTemplate} pages={outputPages} />
 
       <input
         ref={sealInputRef}
@@ -2049,12 +2880,21 @@ export default function App() {
           onSwitchTemplate={selectTemplate}
           onSaveTemplate={saveTemplate}
           onNewTemplate={newTemplate}
+          onCreateTemplate={newTemplate}
           onUseScenarioTemplate={useScenarioTemplate}
           onGenerateFromFields={generateFromFields}
           onGenerateViewTemplate={generateViewTemplate}
+          onImportTemplate={importTemplate}
+          onRenameTemplate={renameTemplateById}
+          onDuplicateTemplate={duplicateTemplate}
+          onTrashTemplate={trashTemplate}
+          onRestoreTemplate={restoreTemplate}
+          onPurgeTemplate={purgeTemplate}
+          onExportTemplate={exportTemplateById}
           onToast={toast}
           logoKey={doc.logoKey || DEFAULT_LOGO_KEY}
           sealImage={doc.sealImage || ''}
+          onToggleLockTemplate={toggleTemplateLockById}
         />
       )}
 
@@ -2084,6 +2924,8 @@ export default function App() {
           onAddSignatureSlots={addSignatureSlots}
           webhook={doc.signFlowWebhook || ''}
           onChangeWebhook={changeSignFlowWebhook}
+          onSyncSignTask={syncSignTaskSignatures}
+          onArchiveSignedPdf={archiveSignedPdfFromTask}
           onClose={() => setSignFlowOpen(false)}
           onToast={toast}
         />
@@ -2115,7 +2957,12 @@ export default function App() {
         />
       )}
 
-      {toastMsg && <div className="toast">{toastMsg}</div>}
+      {toastMsg && (
+        <div className="toast">
+          <Icon name="check" size={14} />
+          <span>{toastMsg}</span>
+        </div>
+      )}
     </>
   )
 }

@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react'
+import React, { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react'
 import ElementView from './ElementView'
 import { clamp, round, sigKeyOf } from '../lib/utils'
 
@@ -13,23 +13,82 @@ const HANDLES = [
   ['w', -1, 0],
 ]
 
-export default function CanvasPage({
-  template,
-  record,
-  ctx,
-  selectedId,
-  onSelect,
-  onChange,
-  onHistoryStart,
-  zoom = 1,
-  placing,
-  onPlaceModule,
-  onCancelPlacing,
-}) {
+const CanvasPage = forwardRef(function CanvasPage(
+  {
+    template,
+    record,
+    ctx,
+    selectedId,
+    onSelect,
+    onChange,
+    onHistoryStart,
+    zoom = 1,
+    placing,
+    onPlaceModule,
+    onCancelPlacing,
+  },
+  ref,
+) {
   const pageRef = useRef(null)
   const [guides, setGuides] = useState({ v: null, h: null })
   const [ghost, setGhost] = useState({ x: 0, y: 0, snapV: null, snapH: null, preset: false })
+  const [editingId, setEditingId] = useState(null)
+  const editingIdRef = useRef(null)
+  const textareaRef = useRef(null)
   const page = template.page
+  const locked = !!template.locked
+  editingIdRef.current = editingId
+
+  useEffect(() => {
+    if (!editingId) return
+    const ta = textareaRef.current
+    if (!ta) return
+    ta.focus()
+    const len = ta.value.length
+    try {
+      ta.setSelectionRange(len, len)
+    } catch (e) {
+      // ignore
+    }
+  }, [editingId])
+
+  useEffect(() => {
+    if (!editingId) return
+    if (!(template.elements || []).some((el) => el.id === editingId)) setEditingId(null)
+  }, [editingId, template.elements])
+
+  useImperativeHandle(ref, () => ({
+    insertToken(token) {
+      const ta = textareaRef.current
+      const id = editingIdRef.current
+      if (!ta || !id) return false
+      const el = (template.elements || []).find((x) => x.id === id)
+      if (!el) return false
+      const text = el.text || ''
+      const start = typeof ta.selectionStart === 'number' ? ta.selectionStart : text.length
+      const end = typeof ta.selectionEnd === 'number' ? ta.selectionEnd : start
+      const next = text.slice(0, start) + token + text.slice(end)
+      onChange({ ...el, text: next }, true)
+      const pos = start + token.length
+      requestAnimationFrame(() => {
+        const node = textareaRef.current
+        if (!node) return
+        node.focus()
+        try {
+          node.setSelectionRange(pos, pos)
+        } catch (e) {
+          // ignore
+        }
+      })
+      return true
+    },
+    isEditing() {
+      return !!editingIdRef.current
+    },
+    endEdit() {
+      setEditingId(null)
+    },
+  }))
 
   function snapBox(rawX, rawY, w, h, excludeIds = null, threshold = 1.8) {
     const maxX = Math.max(0, page.width - w)
@@ -161,6 +220,7 @@ export default function CanvasPage({
 
   const startDrag = (e, el) => {
     if (e.button !== 0) return
+    if (e.target?.tagName === 'TEXTAREA') return
     e.stopPropagation()
     onSelect(el.id)
     if (e.target.dataset && e.target.dataset.handle) return
@@ -299,7 +359,18 @@ export default function CanvasPage({
     <div
       ref={pageRef}
       className="design-page"
-      style={{ width: `${page.width}mm`, height: `${page.height}mm`, background: page.bg || '#fff' }}
+      style={{
+        width: `${page.width}mm`,
+        height: `${page.height}mm`,
+        background: page.bg || '#fff',
+        ...(template.showGrid
+          ? {
+              backgroundImage:
+                'linear-gradient(to right, rgba(51,112,255,0.12) 1px, transparent 1px), linear-gradient(to bottom, rgba(51,112,255,0.12) 1px, transparent 1px)',
+              backgroundSize: '5mm 5mm',
+            }
+          : {}),
+      }}
       onPointerDown={(e) => {
         if (e.target === pageRef.current || e.target.classList.contains('sheet-bg')) onSelect(null)
       }}
@@ -325,6 +396,12 @@ export default function CanvasPage({
               height: `${el.h}mm`,
             }}
             onPointerDown={(e) => startDrag(e, el)}
+            onDoubleClick={(e) => {
+              if (locked || el.type !== 'text') return
+              e.stopPropagation()
+              onSelect(el.id)
+              setEditingId(el.id)
+            }}
           >
             <div className="canvas-el-inner">
               <ElementView
@@ -336,6 +413,60 @@ export default function CanvasPage({
                 signature={el.type === 'signature' ? template.signatures?.[el.id]?.[curSigKey] : undefined}
               />
             </div>
+            {editingId === el.id && el.type === 'text' && (() => {
+              const st = el.style || {}
+              return (
+                <textarea
+                  ref={textareaRef}
+                  className="canvas-text-editor"
+                  value={el.text || ''}
+                  spellCheck={false}
+                  onPointerDown={(e) => e.stopPropagation()}
+                  onFocus={() => onHistoryStart?.()}
+                  onChange={(e) => onChange({ ...el, text: e.target.value }, false)}
+                  onBlur={() => {
+                    window.setTimeout(() => {
+                      if (document.activeElement !== textareaRef.current) {
+                        setEditingId((cur) => (cur === el.id ? null : cur))
+                      }
+                    }, 160)
+                  }}
+                  onKeyDown={(e) => {
+                    e.stopPropagation()
+                    if (e.key === 'Escape' || (e.key === 'Enter' && (e.metaKey || e.ctrlKey))) {
+                      e.preventDefault()
+                      e.currentTarget.blur()
+                    }
+                  }}
+                  style={{
+                    position: 'absolute',
+                    inset: 0,
+                    width: '100%',
+                    height: '100%',
+                    boxSizing: 'border-box',
+                    resize: 'none',
+                    overflow: 'hidden',
+                    border: 'none',
+                    outline: 'none',
+                    borderRadius: `${st.radius || 0}mm`,
+                    background: st.bg || 'rgba(255,255,255,0.98)',
+                    color: st.color || '#1F2329',
+                    fontSize: `${st.fontSize ?? 10}pt`,
+                    fontWeight: st.bold ? 700 : 400,
+                    fontStyle: st.italic ? 'italic' : 'normal',
+                    textDecoration: st.underline ? 'underline' : 'none',
+                    textAlign: st.align || 'left',
+                    lineHeight: st.lineHeight ?? 1.5,
+                    letterSpacing: st.letterSpacing ? `${st.letterSpacing}pt` : undefined,
+                    padding: `${st.padding || 0}mm`,
+                    fontFamily: 'inherit',
+                    zIndex: 6,
+                    boxShadow: '0 0 0 2px #3370ff',
+                    whiteSpace: 'pre-wrap',
+                  }}
+                />
+              )
+            })()}
             {isSel &&
               HANDLES.map(([name, dx, dy]) => (
                 <div
@@ -441,4 +572,6 @@ export default function CanvasPage({
       )}
     </div>
   )
-}
+})
+
+export default CanvasPage

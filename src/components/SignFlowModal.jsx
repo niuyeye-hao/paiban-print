@@ -1,6 +1,23 @@
-import React, { useEffect, useMemo, useState } from 'react'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
 import Icon from './Icon'
 import { recordLabel } from '../lib/utils'
+import {
+  createSignTask,
+  fetchSignTask,
+  getApiBase,
+  sendWebhook,
+  sendWebhookViaServer,
+  setApiBase,
+} from '../lib/signApi'
+
+function signatureCount(task) {
+  const sigs = task?.template?.signatures || {}
+  let n = 0
+  Object.values(sigs).forEach((m) => {
+    n += Object.keys(m || {}).length
+  })
+  return n
+}
 
 function rid(rec) {
   return rec?.recordId || rec?.__recordId
@@ -26,6 +43,8 @@ export default function SignFlowModal({
   onAddSignatureSlots,
   webhook,
   onChangeWebhook,
+  onSyncSignTask,
+  onArchiveSignedPdf,
   onClose,
   onToast,
 }) {
@@ -40,6 +59,13 @@ export default function SignFlowModal({
   const [notifyScope, setNotifyScope] = useState(selectedIds?.length > 1 ? 'selected' : 'current')
   const [webhookDraft, setWebhookDraft] = useState(webhook || '')
   const [sending, setSending] = useState(false)
+  const [apiDraft, setApiDraft] = useState(() => getApiBase())
+  const [task, setTask] = useState(null)
+  const [creatingTask, setCreatingTask] = useState(false)
+  const [refreshing, setRefreshing] = useState(false)
+  const [archiving, setArchiving] = useState(false)
+  const [taskError, setTaskError] = useState('')
+  const lastSigCountRef = useRef(0)
 
   const signatureElements = useMemo(
     () => (template?.elements || []).filter((el) => el.type === 'signature'),
@@ -168,10 +194,25 @@ export default function SignFlowModal({
       `【大族智排】请协助完成「${template?.name || '单据'}」签单`,
       `签名人：${names.length ? names.join('、') : '待指定'}`,
       `签单数量：${count} 条${template?.singlePage ? '（整表汇总）' : ''}${preview ? `（${preview}${recs.length > 4 ? ' 等' : ''}）` : ''}`,
-      '请打开飞书多维表格中的「大族智排」→ 预览页右上角「签名协作」→ 批量签单，使用您已保存的签名完成签单。',
     ]
     return lines.join('\n')
-  }, [notifyScope, notifySigners, effectiveNotifySigners, template, records, currentRecord, selectedIds])
+  }, [notifyScope, notifySignerIds, signers, template, records, currentRecord, selectedIds])
+
+  const textForTask = (t) => {
+    if (!t?.token) return messageText
+    const code = t.token.slice(0, 6).toUpperCase()
+    const links = t.signerLinks || []
+    const linkLines =
+      links.length > 1
+        ? links.map((l) => `${l.name}：${l.url}`)
+        : [`签名链接：${t.url}`]
+    return [...messageText.split('\n'), `签名确认码：${code}`, ...linkLines, '请点击链接查看文件并手写签名，签完后文件会自动归档。'].join('\n')
+  }
+
+  const fullMessage = useMemo(
+    () => (task ? textForTask(task) : `${messageText}\n请打开飞书多维表格中的「大族智排」→ 预览页右上角「签名协作」→ 批量签单，使用您已保存的签名完成签单。`),
+    [task, messageText],
+  )
 
   const copyText = async (text) => {
     try {
@@ -195,9 +236,103 @@ export default function SignFlowModal({
   }
 
   const handleCopy = async () => {
-    const ok = await copyText(messageText)
+    const ok = await copyText(fullMessage)
     onToast?.(ok ? '已复制签单通知消息，可粘贴到飞书发送' : '复制失败，请手动选择文本复制')
   }
+
+  const buildPayload = () => ({
+    template,
+    records: scopeRecords(notifyScope),
+    signers: effectiveNotifySigners,
+    webhook: webhookDraft.trim(),
+    source: 'paiban-print',
+  })
+
+  const createFreshTask = async () => {
+    setCreatingTask(true)
+    setTaskError('')
+    try {
+      const res = await createSignTask(buildPayload())
+      const next = res.task || res
+      setTask(next)
+      lastSigCountRef.current = signatureCount(next)
+      return next
+    } catch (e) {
+      setTaskError(e?.message || '创建签名链接失败')
+      throw e
+    } finally {
+      setCreatingTask(false)
+    }
+  }
+
+  const ensureTask = async () => {
+    if (task?.token && !task.completed) return task
+    return createFreshTask()
+  }
+
+  const handleCreateLink = async () => {
+    if (!effectiveNotifySigners.length) {
+      onToast?.('请先添加并选择签名人')
+      return
+    }
+    try {
+      const next = await createFreshTask()
+      const ok = await copyText(next.url)
+      onToast?.(ok ? '已生成 H5 签名链接并复制' : '已生成 H5 签名链接')
+    } catch (e) {
+      onToast?.(e?.message || '创建签名链接失败')
+    }
+  }
+
+  const handleRefreshTask = async () => {
+    if (!task?.token) return
+    setRefreshing(true)
+    setTaskError('')
+    try {
+      const res = await fetchSignTask(task.token)
+      const next = res.task || res
+      setTask(next)
+      const count = signatureCount(next)
+      if (count !== lastSigCountRef.current) {
+        lastSigCountRef.current = count
+        onSyncSignTask?.(next)
+      }
+      if (next.signedPdfReady && onSyncSignTask) onSyncSignTask(next)
+      onToast?.(next.completed ? '全部签名已完成' : '已刷新签名状态')
+    } catch (e) {
+      setTaskError(e?.message || '刷新签名状态失败')
+      onToast?.(e?.message || '刷新签名状态失败')
+    } finally {
+      setRefreshing(false)
+    }
+  }
+
+  useEffect(() => {
+    if (!task?.token || task.completed) return undefined
+    const token = task.token
+    const timer = setInterval(async () => {
+      try {
+        const res = await fetchSignTask(token)
+        const next = res.task || res
+        setTask((cur) => {
+          if (!cur || cur.token !== token) return cur
+          if (JSON.stringify(cur.signerStatus || {}) === JSON.stringify(next.signerStatus || {}) && cur.signedPdfReady === next.signedPdfReady) {
+            return cur
+          }
+          const count = signatureCount(next)
+          if (count !== lastSigCountRef.current) {
+            lastSigCountRef.current = count
+            onSyncSignTask?.(next)
+          }
+          if (next.completed) onToast?.('全部签名人已完成签名')
+          return next
+        })
+      } catch (e) {
+        // 轮询失败静默处理
+      }
+    }, 8000)
+    return () => clearInterval(timer)
+  }, [task?.token, task?.completed, onSyncSignTask, onToast])
 
   const handleSendFeishu = async () => {
     if (!effectiveNotifySigners.length) {
@@ -208,8 +343,17 @@ export default function SignFlowModal({
       .filter((s) => s.feishuId)
       .map((s) => `<at user_id="${s.feishuId}">${s.name}</at>`)
       .join(' ')
-    const fullText = atText ? `${atText}\n${messageText}` : messageText
     const hook = webhookDraft.trim()
+    setSending(true)
+    let currentTask = null
+    let taskWarning = ''
+    try {
+      currentTask = await ensureTask()
+    } catch (e) {
+      taskWarning = e?.message || '未连接签名服务'
+    }
+    const text = currentTask ? textForTask(currentTask) : fullMessage
+    const fullText = atText ? `${atText}\n${text}` : text
     if (!hook) {
       const ok = await copyText(fullText)
       try {
@@ -217,21 +361,73 @@ export default function SignFlowModal({
       } catch (e) {
         // ignore
       }
-      onToast?.(ok ? '未配置 Webhook，已复制消息并打开飞书，请粘贴发送给对应人员' : '未配置 Webhook，请配置飞书机器人 Webhook 或复制消息发送')
+      onToast?.(
+        ok
+          ? currentTask
+            ? '已生成签名链接并复制消息，已打开飞书，请粘贴发送'
+            : '未配置 Webhook，已复制消息并打开飞书，请粘贴发送给对应人员'
+          : '未配置 Webhook，请配置飞书机器人 Webhook 或复制消息发送',
+      )
+      setSending(false)
       return
     }
-    setSending(true)
     try {
-      const res = await fetch(hook, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ msg_type: 'text', content: { text: fullText } }),
-      })
-      const data = await res.json().catch(() => null)
-      if (!res.ok || (data && typeof data.code === 'number' && data.code !== 0)) {
-        throw new Error(data?.msg || `HTTP ${res.status}`)
+      let payload
+      if (currentTask?.token) {
+        const signUrl = currentTask.signerLinks?.length === 1 ? currentTask.signerLinks[0].url : currentTask.url
+        const code = currentTask.token.slice(0, 6).toUpperCase()
+        const names = effectiveNotifySigners.map((s) => s.name).filter(Boolean).join('、')
+        payload = {
+          msg_type: 'interactive',
+          card: {
+            config: { wide_screen_mode: true },
+            header: {
+              template: 'blue',
+              title: { tag: 'plain_text', content: `请确认并签名：${template?.name || '单据'}` },
+            },
+            elements: [
+              {
+                tag: 'div',
+                text: {
+                  tag: 'lark_md',
+                  content: `**签名人：**${names || '待指定'}\n**签名确认码：**${code}\n请点击下方按钮查看文件并完成手写签名，签完后系统会自动生成已签 PDF 并归档。`,
+                },
+              },
+              {
+                tag: 'action',
+                actions: [
+                  {
+                    tag: 'button',
+                    text: { tag: 'plain_text', content: '查看并签名' },
+                    type: 'primary',
+                    url: signUrl,
+                  },
+                ],
+              },
+            ],
+          },
+        }
+      } else {
+        payload = { msg_type: 'text', content: { text: fullText } }
       }
-      onToast?.('已发送飞书签单通知消息')
+      try {
+        await sendWebhook(hook, payload)
+      } catch (directErr) {
+        try {
+          await sendWebhookViaServer({
+            webhook: hook,
+            card: payload.card,
+            text: payload.content?.text,
+          })
+        } catch (serverErr) {
+          throw directErr
+        }
+      }
+      onToast?.(
+        taskWarning
+          ? `已发送飞书通知（未生成签名链接：${taskWarning}）`
+          : '已发送飞书签名通知卡片',
+      )
     } catch (err) {
       const ok = await copyText(fullText)
       const reason = err?.message || '请检查 Webhook'
@@ -242,6 +438,19 @@ export default function SignFlowModal({
       )
     } finally {
       setSending(false)
+    }
+  }
+
+  const handleArchiveTask = async () => {
+    if (!task?.token || !onArchiveSignedPdf) return
+    setArchiving(true)
+    try {
+      await onArchiveSignedPdf(task)
+      await handleRefreshTask()
+    } catch (e) {
+      onToast?.(e?.message || '写入已签 PDF 失败')
+    } finally {
+      setArchiving(false)
     }
   }
 
@@ -500,7 +709,7 @@ export default function SignFlowModal({
           {tab === 'notify' && (
             <div className="sf-pane">
               <div className="sf-tip">
-                指定签名人和记录范围，生成签单通知并发送到飞书；对方在「签名协作 → 批量签单」中使用自己保存的签名，一次完成多条签单。
+                指定签名人和记录范围，生成 H5 签名链接并发送到飞书；对方点击链接即可在手机或电脑上手写签名，签完后系统自动合成已签 PDF 并回收签名状态。
               </div>
               <div className="sf-field">
                 <div className="sf-field-label">通知签名人</div>
@@ -550,8 +759,117 @@ export default function SignFlowModal({
                 </div>
               </div>
               <div className="sf-field">
+                <div className="sf-field-label">飞书签名服务地址</div>
+                <input
+                  className="text-input"
+                  value={apiDraft}
+                  placeholder="例如 http://localhost:8787 或 https://paiban-api.your-company.com"
+                  onChange={(e) => setApiDraft(e.target.value)}
+                  onBlur={() => setApiBase(apiDraft.trim())}
+                />
+                <div className="sf-field-hint">
+                  用于生成 H5 签名链接、同步签名状态与已签 PDF。部署签名服务后填写此地址；本机验证时填 http://localhost:8787。
+                </div>
+              </div>
+              <div className="sf-field">
+                <div className="sf-field-label">H5 签名链接与状态</div>
+                {task ? (
+                  <div className="sf-task-box">
+                    <div className="sf-task-url-row">
+                      <input className="text-input" readOnly value={task.url} />
+                      <button
+                        type="button"
+                        className="btn btn-ghost btn-sm"
+                        onClick={async () => {
+                          const ok = await copyText(task.url)
+                          onToast?.(ok ? '已复制通用签名链接' : '复制失败')
+                        }}
+                      >
+                        复制链接
+                      </button>
+                    </div>
+                    <div className="sf-task-meta">
+                      确认码：<strong>{task.token.slice(0, 6).toUpperCase()}</strong>
+                      {' · '}
+                      {task.completed ? '全部已签' : '等待签名'}
+                      {task.signedPdfReady ? ' · 已签 PDF 已生成' : ''}
+                    </div>
+                    {task.signerLinks?.length > 1 && (
+                      <div className="sf-task-links">
+                        {task.signerLinks.map((l) => (
+                          <div className="sf-task-link-row" key={l.signerId}>
+                            <span>
+                              {l.name}
+                              {l.role ? `（${l.role}）` : ''}
+                            </span>
+                            <button
+                              type="button"
+                              className="text-btn"
+                              onClick={async () => {
+                                const ok = await copyText(l.url)
+                                onToast?.(ok ? `已复制 ${l.name} 的专属签名链接` : '复制失败')
+                              }}
+                            >
+                              复制专属链接
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                    <div className="sf-task-signers">
+                      {(task.signers || []).map((s) => (
+                        <span
+                          key={s.id}
+                          className={`sf-task-status ${task.signerStatus?.[s.id] ? 'done' : ''}`}
+                        >
+                          {s.name} · {task.signerStatus?.[s.id] ? '已签' : '待签'}
+                        </span>
+                      ))}
+                    </div>
+                    <div className="sf-actions-row">
+                      <button
+                        type="button"
+                        className="btn btn-ghost btn-sm"
+                        onClick={handleRefreshTask}
+                        disabled={refreshing}
+                      >
+                        <Icon name="refresh" size={13} />
+                        {refreshing ? '刷新中…' : '刷新签名状态'}
+                      </button>
+                      {task.signedPdfReady && onArchiveSignedPdf && (
+                        <button
+                          type="button"
+                          className="btn btn-primary btn-sm"
+                          onClick={handleArchiveTask}
+                          disabled={archiving}
+                        >
+                          <Icon name="page" size={13} />
+                          {archiving ? '写入中…' : '写入已签 PDF 到附件'}
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                ) : (
+                  <div className="sf-link-empty">
+                    <span>
+                      点击「生成签名链接」创建 H5 签名页面，对方可手写签名并自动回写状态；也可直接发送飞书通知。
+                    </span>
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-sm"
+                      onClick={handleCreateLink}
+                      disabled={creatingTask || !signers.length}
+                    >
+                      <Icon name="signature" size={13} />
+                      {creatingTask ? '生成中…' : '生成签名链接'}
+                    </button>
+                  </div>
+                )}
+                {taskError && <div className="sf-field-hint sf-error-text">{taskError}</div>}
+              </div>
+              <div className="sf-field">
                 <div className="sf-field-label">消息内容</div>
-                <textarea className="sf-message" readOnly value={messageText} rows={5} />
+                <textarea className="sf-message" readOnly value={fullMessage} rows={6} />
               </div>
               <div className="sf-field">
                 <div className="sf-field-label">飞书机器人 Webhook（可选）</div>
@@ -563,13 +881,22 @@ export default function SignFlowModal({
                   onBlur={() => onChangeWebhook?.(webhookDraft.trim())}
                 />
                 <div className="sf-field-hint">
-                  填写后可直接发送群消息，并按签名人的飞书 open_id @ 对应的人；不填写时会复制消息并打开飞书，由你粘贴发送给对应人员。
+                  填写后可直接发送带「查看并签名」按钮的飞书卡片消息；不填写时会复制带有签名链接的消息并打开飞书，由你粘贴发送。
                 </div>
               </div>
               <div className="sf-actions-row">
                 <button type="button" className="btn btn-ghost" onClick={handleCopy}>
                   <Icon name="copy" size={14} />
                   复制消息
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-ghost"
+                  disabled={creatingTask || !signers.length}
+                  onClick={handleCreateLink}
+                >
+                  <Icon name="signature" size={14} />
+                  {creatingTask ? '生成中…' : task ? '重新生成签名链接' : '生成签名链接'}
                 </button>
                 <button
                   type="button"

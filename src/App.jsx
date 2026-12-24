@@ -2355,6 +2355,7 @@ export default function App() {
                 onNew={newTemplate}
                 onOpenTemplates={() => setTemplateModalOpen(true)}
                 onToggleLock={toggleTemplateLock}
+                onTrashTemplate={trashTemplate}
                 onOpenUser={() => setUserModalOpen(true)}
                 onToast={toast}
               />

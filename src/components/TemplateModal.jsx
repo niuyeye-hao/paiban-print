@@ -31,7 +31,7 @@ const CREATE_TYPES = [
 function TemplateThumb({ template, record, records, sealImage }) {
   const pw = template.page.width * PX_PER_MM
   const ph = template.page.height * PX_PER_MM
-  const scale = Math.min(100 / pw, 82 / ph)
+  const scale = Math.min(190 / pw, 150 / ph)
   const w = pw * scale
   const h = ph * scale
   return (
@@ -132,13 +132,12 @@ function TemplateCard({
       </div>
       <div className="tm-card-meta">
         <span className="tm-type-tag">{TYPE_LABEL[typeKey] || '在线排版'}</span>
-        <span className="tm-mode-tag">{MODE_LABEL[modeKey] || '标准'}</span>
+        {modeKey !== 'standard' && (
+          <span className="tm-mode-tag">{MODE_LABEL[modeKey] || ''}</span>
+        )}
       </div>
       <div className="tm-card-foot">
-        <span className="tm-card-cat">
-          {template.builtin ? '企业模板' : template.scenarioId ? '场景模板' : '我的模板'}
-          {template.version ? ` · v${template.version}` : ''}
-        </span>
+        {template.version && <span className="tm-card-cat">v{template.version}</span>}
         <div className="tm-card-actions" onClick={(e) => e.stopPropagation()}>
           {!trashed && onToggleLock && (
             <button
@@ -206,25 +205,30 @@ export default function TemplateModal({
   const importRef = useRef(null)
   const pendingImportRef = useRef(null)
 
-  const scenarioItems = useMemo(
+  const scenarioGroups = useMemo(
     () =>
-      SCENARIO_CATEGORIES.flatMap((c) =>
-        c.templates
-          .filter((sc) => !sc.builtin)
-          .map((sc) => {
-            const template = applyBrandLogoToTemplate(sc, logoKey)
-            const ds = getTemplateDataset(template)
-            return {
-              key: sc.id,
-              template,
-              source: 'scenario',
-              category: c.label,
-              record: ds.records[0] || {},
-              records: ds.records,
-            }
-          }),
-      ),
+      SCENARIO_CATEGORIES.map((c) => ({
+        key: c.key,
+        label: c.label,
+        desc: c.desc || '',
+        items: c.templates.map((sc) => {
+          const template = applyBrandLogoToTemplate(sc, logoKey)
+          const ds = getTemplateDataset(template)
+          return {
+            key: sc.id,
+            template,
+            source: 'scenario',
+            category: c.label,
+            record: ds.records[0] || {},
+            records: ds.records,
+          }
+        }),
+      })),
     [logoKey],
+  )
+  const scenarioItems = useMemo(
+    () => scenarioGroups.flatMap((g) => g.items),
+    [scenarioGroups],
   )
 
   const myItems = useMemo(
@@ -345,70 +349,87 @@ export default function TemplateModal({
     if (importRef.current) importRef.current.value = ''
   }
 
-  const renderCards = (items) => {
-    if (!items.length) {
-      return (
-        <div className="tm-empty">
-          <Icon name="template" size={24} />
-          <div className="tm-empty-title">{isTrash ? '废纸篓是空的' : '暂无匹配的模板'}</div>
-          <div className="tm-empty-desc">
-            {isTrash ? '删除的模板会先进入废纸篓，可随时恢复' : '换个关键词，或点击左上角「创建排版」新建一个模板'}
-          </div>
-        </div>
-      )
-    }
+  const renderCard = (item) => {
+    const tpl = item.template
+    const isMine = item.source === 'mine'
+    const menuOpen = openMenuId === item.key
     return (
-      <div className="tm-grid">
-        {items.map((item) => {
-          const tpl = item.template
-          const isMine = item.source === 'mine'
-          const menuOpen = openMenuId === item.key
-          return (
-            <TemplateCard
-              key={item.key}
-              item={item}
-              trashed={item.trashed}
-              menuOpen={menuOpen}
-              onToggleMenu={() => setOpenMenuId(menuOpen ? '' : item.key)}
-              onUse={() => {
-                setOpenMenuId('')
-                handleUse(item)
-              }}
-              onSave={() => onSaveTemplate?.(tpl.id)}
-              onToggleLock={isMine ? () => onToggleLockTemplate?.(tpl.id) : null}
-              onDuplicate={() => {
-                setOpenMenuId('')
-                onDuplicateTemplate?.(tpl.id)
-              }}
-              onRename={() => {
-                setOpenMenuId('')
-                const next = window.prompt('重命名模板', tpl.name || '')
-                if (next && next.trim() && next.trim() !== tpl.name) {
-                  onRenameTemplate?.(tpl.id, next.trim())
-                }
-              }}
-              onTrash={() => {
-                setOpenMenuId('')
-                onTrashTemplate?.(tpl.id)
-              }}
-              onRestore={() => {
-                setOpenMenuId('')
-                onRestoreTemplate?.(tpl.id)
-              }}
-              onPurge={() => {
-                setOpenMenuId('')
-                onPurgeTemplate?.(tpl.id)
-              }}
-              onExport={() => {
-                setOpenMenuId('')
-                onExportTemplate?.(tpl.id)
-              }}
-              sealImage={sealImage}
-            />
-          )
-        })}
-      </div>
+      <TemplateCard
+        key={item.key}
+        item={item}
+        trashed={item.trashed}
+        menuOpen={menuOpen}
+        onToggleMenu={() => setOpenMenuId(menuOpen ? '' : item.key)}
+        onUse={() => {
+          setOpenMenuId('')
+          handleUse(item)
+        }}
+        onSave={() => onSaveTemplate?.(tpl.id)}
+        onToggleLock={isMine ? () => onToggleLockTemplate?.(tpl.id) : null}
+        onDuplicate={() => {
+          setOpenMenuId('')
+          onDuplicateTemplate?.(tpl.id)
+        }}
+        onRename={() => {
+          setOpenMenuId('')
+          const next = window.prompt('重命名模板', tpl.name || '')
+          if (next && next.trim() && next.trim() !== tpl.name) {
+            onRenameTemplate?.(tpl.id, next.trim())
+          }
+        }}
+        onTrash={() => {
+          setOpenMenuId('')
+          onTrashTemplate?.(tpl.id)
+        }}
+        onRestore={() => {
+          setOpenMenuId('')
+          onRestoreTemplate?.(tpl.id)
+        }}
+        onPurge={() => {
+          setOpenMenuId('')
+          onPurgeTemplate?.(tpl.id)
+        }}
+        onExport={() => {
+          setOpenMenuId('')
+          onExportTemplate?.(tpl.id)
+        }}
+        sealImage={sealImage}
+      />
     )
+  }
+
+  const emptyNode = (
+    <div className="tm-empty">
+      <Icon name="template" size={24} />
+      <div className="tm-empty-title">{isTrash ? '废纸篓是空的' : '暂无匹配的模板'}</div>
+      <div className="tm-empty-desc">
+        {isTrash ? '删除的模板会先进入废纸篓，可随时恢复' : '换个关键词，或点击左上角「创建排版」新建一个模板'}
+      </div>
+    </div>
+  )
+
+  const renderCards = (items) => {
+    if (!items.length) return emptyNode
+    return <div className="tm-grid">{items.map(renderCard)}</div>
+  }
+
+  const renderScenarioGroups = () => {
+    const groups = scenarioGroups
+      .map((g) => ({ ...g, items: g.items.filter(matchQuery) }))
+      .filter((g) => g.items.length)
+    if (!groups.length) return emptyNode
+    return groups.map((g) => (
+      <section className="tm-group" key={g.key}>
+        <div className="tm-group-head">
+          <div className="tm-group-title">
+            {g.label}
+            <em>{g.items.length}</em>
+          </div>
+          {g.desc && <div className="tm-group-desc">{g.desc}</div>}
+        </div>
+        <div className="tm-grid">{g.items.map(renderCard)}</div>
+      </section>
+    ))
   }
 
   return (
@@ -508,7 +529,7 @@ export default function TemplateModal({
                 废纸篓中的模板不会出现在业务侧，可点击卡片右上角「恢复模板」还原。
               </div>
             )}
-            {renderCards(currentItems)}
+            {folder === 'scenario' ? renderScenarioGroups() : renderCards(currentItems)}
           </div>
         </main>
       </div>

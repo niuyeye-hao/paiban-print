@@ -12,6 +12,7 @@ export default function TemplateRail({
   onNew,
   onOpenTemplates,
   onToggleLock,
+  onTrashTemplate,
   onOpenUser,
   onToast,
 }) {
@@ -26,10 +27,9 @@ export default function TemplateRail({
         </button>
       </div>
       <div className="tpl-rail-list">
-        {templates.map((t) => (
-          <button
+        {templates.filter((t) => !t.trashed).map((t) => (
+          <div
             key={t.id}
-            type="button"
             className={`tpl-rail-item ${t.id === activeId ? 'active' : ''}`}
             onClick={() => onSelect?.(t.id)}
             title={t.name}
@@ -37,7 +37,20 @@ export default function TemplateRail({
             <Icon name="page" size={13} />
             <span className="tpl-rail-name">{t.name}</span>
             {t.locked && <Icon name="lock" size={11} className="tpl-rail-lockicon" />}
-          </button>
+            <button
+              type="button"
+              className="tpl-rail-del"
+              title="移入废纸篓"
+              onClick={(e) => {
+                e.stopPropagation()
+                if (window.confirm(`确定将「${t.name}」移入废纸篓？`)) {
+                  onTrashTemplate?.(t.id)
+                }
+              }}
+            >
+              <Icon name="trash" size={12} />
+            </button>
+          </div>
         ))}
       </div>
       <div className="tpl-rail-lock">

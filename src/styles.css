@@ -6401,6 +6401,25 @@ button {
   white-space: nowrap;
 }
 
+.tpl-rail-del {
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: #a0a6b0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  padding: 0;
+}
+.tpl-rail-del:hover {
+  background: #fff1f0;
+  color: #d83931;
+}
+
 .tpl-rail-lockicon {
   color: #3370ff;
   flex-shrink: 0;
@@ -8589,6 +8608,74 @@ button {
 .tm-mode-tag {
   color: #646a73;
   background: #f2f3f5;
+}
+/* 模板卡片放大与场景分组 */
+.tm-grid {
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 14px;
+}
+.tm-card {
+  padding: 10px;
+  gap: 6px;
+}
+.tm-thumb {
+  height: 190px;
+  padding: 16px 8px 8px;
+}
+.tm-card-name {
+  font-size: 13px;
+}
+.tm-type-tag,
+.tm-mode-tag {
+  font-size: 11px;
+  padding: 2px 7px;
+}
+.tm-card-foot {
+  margin-top: 4px;
+}
+.tm-use-btn {
+  font-size: 12px;
+  padding: 4px 12px;
+  border-radius: 6px;
+}
+.tm-card-cat {
+  font-size: 11px;
+}
+.tm-group + .tm-group {
+  margin-top: 18px;
+}
+.tm-group-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 2px 0 10px;
+}
+.tm-group-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: #1f2329;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.tm-group-title em {
+  font-style: normal;
+  font-size: 11px;
+  font-weight: 400;
+  color: #8a919f;
+}
+.tm-group-desc {
+  font-size: 11px;
+  color: #8a919f;
+}
+@media (max-width: 760px) {
+  .tm-grid {
+    grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+    gap: 10px;
+  }
+  .tm-thumb {
+    height: 150px;
+  }
 }
 .tm-wizard-mask {
   position: fixed;

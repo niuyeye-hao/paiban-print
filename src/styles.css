@@ -8282,6 +8282,7 @@ button {
   height: min(680px, 86vh);
   max-height: 86vh;
   display: flex;
+  flex-direction: row;
   padding: 0;
   overflow: hidden;
 }

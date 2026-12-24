@@ -38,6 +38,8 @@ import {
   getFeishuSelectedRecordIds,
   pickFeishuRecordIds,
   getFeishuUserProfile,
+  getTenantCompanyName,
+  DEFAULT_FEISHU_COMPANY,
   uploadFileToRecord,
 } from './lib/feishu.js'
 import { downloadBlob, exportPagesToPdfBlob, renderPagesToPng } from './lib/pdf.js'
@@ -330,6 +332,9 @@ export default function App() {
     getFeishuUserProfile()
       .then((info) => {
         if (cancelled || !info) return
+        const tenantKey = info.tenantKey || ''
+        const mappedCompany = getTenantCompanyName(tenantKey) || (isFeishuEnv() ? DEFAULT_FEISHU_COMPANY : '')
+        const resolvedCompany = mappedCompany || info.company || ''
         setProfile((p) => {
           const next = { ...p }
           let changed = false
@@ -341,13 +346,28 @@ export default function App() {
             next.avatar = info.avatar
             changed = true
           }
-          if (info.company && !p.company) {
-            next.company = info.company
+          if (tenantKey && p.tenantKey !== tenantKey) {
+            next.tenantKey = tenantKey
+            changed = true
+          }
+          if (resolvedCompany && p.company !== resolvedCompany) {
+            next.company = mappedCompany || (p.company && p.company !== '当前飞书组织' ? p.company : resolvedCompany)
             changed = true
           }
           if (!changed) return p
           try {
             localStorage.setItem(PROFILE_KEY, JSON.stringify(next))
+            const savedAuth = JSON.parse(localStorage.getItem(AUTH_KEY) || 'null')
+            if (savedAuth && savedAuth.loggedIn) {
+              localStorage.setItem(
+                AUTH_KEY,
+                JSON.stringify({
+                  ...savedAuth,
+                  tenantKey: tenantKey || savedAuth.tenantKey,
+                  tenantName: next.company || savedAuth.tenantName,
+                }),
+              )
+            }
           } catch (e) {
             // ignore
           }

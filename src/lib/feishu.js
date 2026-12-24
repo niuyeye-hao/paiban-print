@@ -447,6 +447,16 @@ export async function pickFeishuRecordIds() {
 /**
  * 尝试读取当前飞书用户/企业信息（不同版本插件开放的字段可能不同）。
  */
+export const DEFAULT_FEISHU_COMPANY = '大族激光科技产业集团股份有限公司'
+export const TENANT_COMPANY_MAP = {
+  '7615428792421223377': DEFAULT_FEISHU_COMPANY,
+}
+
+export function getTenantCompanyName(tenantKey) {
+  const key = String(tenantKey || '').trim()
+  return key ? TENANT_COMPANY_MAP[key] || '' : ''
+}
+
 export async function getFeishuUserProfile() {
   if (!isFeishuEnv()) return null
   try {
@@ -468,6 +478,16 @@ export async function getFeishuUserProfile() {
       }
     } catch (e) {
       // ignore
+    }
+    if (!out.tenantKey && typeof window !== 'undefined') {
+      try {
+        const hash = window.location.hash || ''
+        const hashQuery = hash.includes('?') ? hash.slice(hash.indexOf('?')) : ''
+        const sp = new URLSearchParams(`${window.location.search || ''}${hashQuery ? `&${hashQuery.slice(1)}` : ''}`)
+        out.tenantKey = sp.get('tenant_key') || sp.get('tenantKey') || sp.get('tenantId') || ''
+      } catch (e) {
+        // ignore
+      }
     }
     for (const fnName of ['getUserInfo', 'getUserProfile', 'getCurrentUser']) {
       if (typeof bridge[fnName] !== 'function') continue

@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react'
 import Icon from './Icon'
-import { getFeishuUserProfile, isFeishuEnv } from '../lib/feishu'
+import { DEFAULT_FEISHU_COMPANY, getFeishuUserProfile, getTenantCompanyName, isFeishuEnv } from '../lib/feishu'
 
 function shortTenant(key) {
   const s = String(key || '')
@@ -8,13 +8,11 @@ function shortTenant(key) {
   return s.length > 10 ? `${s.slice(0, 4)}…${s.slice(-4)}` : s
 }
 
-const TENANT_COMPANY = {
-  '7615428792421223377': '大族激光科技产业集团股份有限公司',
-}
-
 function resolveCompany(tenantKey, fallback) {
-  if (tenantKey && TENANT_COMPANY[tenantKey]) return TENANT_COMPANY[tenantKey]
-  return fallback || ''
+  const mapped = getTenantCompanyName(tenantKey)
+  if (mapped) return mapped
+  if (fallback && fallback !== '当前飞书组织') return fallback
+  return isFeishuEnv() ? DEFAULT_FEISHU_COMPANY : fallback || ''
 }
 
 export default function AuthGate({ onAuthed, onSkip }) {

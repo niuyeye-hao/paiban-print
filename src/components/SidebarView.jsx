@@ -322,7 +322,6 @@ export default function SidebarView({
                 </button>
               ))}
             </div>
-            <span className="sb-plan-tag">标准版</span>
           </div>
           {scope === 'selected' && isFeishu && (
             <div className="sb-pick-row">

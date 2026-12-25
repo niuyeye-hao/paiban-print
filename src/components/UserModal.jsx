@@ -1,10 +1,8 @@
-import React, { useEffect, useRef, useState } from 'react'
+import React, { useEffect, useRef } from 'react'
 import Icon from './Icon'
 
 export default function UserModal({ profile, onChangeProfile, usage, counts, onClose, onLogout, onToast }) {
   const fileRef = useRef(null)
-  const [nameDraft, setNameDraft] = useState(profile?.name || '')
-  const [companyDraft, setCompanyDraft] = useState(profile?.company || '')
 
   useEffect(() => {
     const onKey = (e) => {
@@ -13,14 +11,6 @@ export default function UserModal({ profile, onChangeProfile, usage, counts, onC
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [onClose])
-
-  useEffect(() => {
-    setNameDraft(profile?.name || '')
-  }, [profile?.name])
-
-  useEffect(() => {
-    setCompanyDraft(profile?.company || '')
-  }, [profile?.company])
 
   const handleAvatar = (e) => {
     const file = e.target.files?.[0]
@@ -41,18 +31,6 @@ export default function UserModal({ profile, onChangeProfile, usage, counts, onC
     }
     reader.onerror = () => onToast?.('头像读取失败')
     reader.readAsDataURL(file)
-  }
-
-  const commitName = () => {
-    const name = nameDraft.trim() || '企业用户'
-    setNameDraft(name)
-    if (name !== profile?.name) onChangeProfile?.({ name })
-  }
-
-  const commitCompany = () => {
-    const company = companyDraft.trim()
-    setCompanyDraft(company)
-    if (company !== (profile?.company || '')) onChangeProfile?.({ company })
   }
 
   const displayName = profile?.name || '企业用户'
@@ -101,54 +79,9 @@ export default function UserModal({ profile, onChangeProfile, usage, counts, onC
             />
             <div className="user-profile-main">
               <div className="user-name-row">
-                <input
-                  className="user-name-input"
-                  value={nameDraft}
-                  placeholder="使用人姓名"
-                  onChange={(e) => setNameDraft(e.target.value)}
-                  onBlur={commitName}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') {
-                      e.preventDefault()
-                      e.currentTarget.blur()
-                    }
-                  }}
-                />
+                <span className="user-name-text">{displayName}</span>
               </div>
-              <div className="user-company-row">
-                <span className="user-company-label">所属企业</span>
-                <input
-                  className="user-company-input"
-                  value={companyDraft}
-                  placeholder="点击填写企业名称"
-                  onChange={(e) => setCompanyDraft(e.target.value)}
-                  onBlur={commitCompany}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') {
-                      e.preventDefault()
-                      e.currentTarget.blur()
-                    }
-                  }}
-                />
-              </div>
-              <div className="user-profile-hint">
-                飞书插件暂未开放姓名/企业接口，可在此填写并自动保存；点击头像可更换
-              </div>
-            </div>
-          </div>
-
-          <div className="user-plan">
-            <div className="user-plan-badge">
-              <Icon name="sparkle" size={14} />
-              尊享版
-            </div>
-            <div className="user-plan-main">
-              <div className="user-plan-title">
-                {profile?.company || '本企业'} · 尊享版 · 不限制使用次数
-              </div>
-              <div className="user-plan-desc">
-                本企业成员均可使用全部模板、模块、批量签单与飞书通知功能，不限制打印、导出和签单次数。
-              </div>
+              <div className="user-tenant-text">我的租户：{profile?.company || '本企业'}</div>
             </div>
           </div>
 

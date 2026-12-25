@@ -5117,32 +5117,16 @@ button {
   line-height: 1.2;
 }
 
-/* 个人中心企业字段 */
-.user-company-row {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin-top: 5px;
+/* 个人中心租户展示 */
+.user-name-text {
+  font-size: 14px;
+  font-weight: 600;
+  color: #1f2329;
 }
-.user-company-label {
-  font-size: 11px;
-  color: #6b7280;
-  white-space: nowrap;
-}
-.user-company-input {
-  flex: 1;
-  min-width: 0;
-  height: 26px;
-  border: 1px solid #e5e7eb;
-  border-radius: 6px;
-  padding: 0 8px;
+.user-tenant-text {
+  margin-top: 4px;
   font-size: 12px;
-  background: #fff;
-  color: #1f2937;
-}
-.user-company-input:focus {
-  outline: none;
-  border-color: #2563eb;
+  color: #6b7280;
 }
 
 /* 中等宽度桌面布局：顶栏改为两行，避免按钮被挤压 */

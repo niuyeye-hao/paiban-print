@@ -1,7 +1,7 @@
 const https = require('https')
 
 const DEFAULT_API_BASE = 'https://open.feishu.cn'
-const DEFAULT_ALLOWED_TENANTS = '7615428792421223377'
+const DEFAULT_ALLOWED_TENANTS = '7615428792421223377,1acaf8ea56839c8d'
 
 function requestJson(url, options = {}) {
   return new Promise((resolve, reject) => {
@@ -157,11 +157,11 @@ exports.main = async (event) => {
     }
     const userRes = await fetchUserName(apiBase, token, userId)
     const user = userRes.user
-    const allowedRaw = process.env.FEISHU_ALLOWED_TENANTS || DEFAULT_ALLOWED_TENANTS
-    const allowed = allowedRaw
+    const allowedRaw = `${process.env.FEISHU_ALLOWED_TENANTS || ''},${DEFAULT_ALLOWED_TENANTS}`
+    const allowed = [...new Set(allowedRaw
       .split(',')
       .map((s) => s.trim())
-      .filter(Boolean)
+      .filter(Boolean))]
     const authorized = allowed.includes('*') || (tenantKey && allowed.includes(tenantKey))
     return response(200, {
       ok: true,

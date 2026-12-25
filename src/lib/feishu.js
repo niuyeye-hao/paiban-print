@@ -452,6 +452,7 @@ export async function pickFeishuRecordIds() {
 export const DEFAULT_FEISHU_COMPANY = '大族激光科技产业集团股份有限公司'
 export const TENANT_COMPANY_MAP = {
   '7615428792421223377': DEFAULT_FEISHU_COMPANY,
+  '1acaf8ea56839c8d': DEFAULT_FEISHU_COMPANY,
 }
 
 export function getTenantCompanyName(tenantKey) {

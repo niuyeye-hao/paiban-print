@@ -8748,6 +8748,27 @@ button {
 .tm-type-icon.tone-green { background: #eaf7ee; color: #1a7f37; }
 .tm-type-icon.tone-purple { background: #f3edff; color: #7a52d6; }
 .tm-type-icon.tone-orange { background: #fff3e8; color: #d97706; }
+.tm-type-icon.tone-red { background: #ffece8; color: #d54941; }
+.tm-wizard-tip {
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: #f7f8fa;
+  color: #646a73;
+  font-size: 12px;
+  line-height: 1.6;
+}
+.tm-pdf-busy {
+  position: fixed;
+  left: 50%;
+  bottom: 40px;
+  transform: translateX(-50%);
+  z-index: 4000;
+  padding: 8px 16px;
+  border-radius: 8px;
+  background: rgba(31, 35, 41, 0.9);
+  color: #fff;
+  font-size: 12px;
+}
 .tm-type-card b {
   display: block;
   font-size: 12px;

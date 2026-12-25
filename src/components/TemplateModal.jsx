@@ -5,6 +5,7 @@ import { SCENARIO_CATEGORIES } from '../lib/scenarioTemplates'
 import { getTemplateDataset } from '../lib/exampleData'
 import { applyBrandLogoToTemplate } from '../data/brand'
 import { fetchTeamTemplates, publishTeamTemplate, removeTeamTemplate } from '../lib/teamTemplatesApi'
+import { convertPdfFileToTemplate } from '../lib/pdfToTemplate'
 
 const PX_PER_MM = 96 / 25.4
 
@@ -27,6 +28,7 @@ const CREATE_TYPES = [
   { key: 'auto-table', title: '自动表格排版', desc: '按当前表字段自动生成表格排版', icon: 'table', tone: 'green' },
   { key: 'view', title: '视图模板', desc: '将视图中的多条记录合成一份清单', icon: 'module', tone: 'purple' },
   { key: 'import', title: '导入模板', desc: '导入已有排版模板 JSON 文件复用', icon: 'upload', tone: 'orange' },
+  { key: 'pdf', title: 'PDF 转模板', desc: '上传 PDF 自动识别文字生成排版模板', icon: 'page', tone: 'red' },
 ]
 
 function TemplateThumb({ template, record, records, sealImage }) {
@@ -224,6 +226,9 @@ export default function TemplateModal({
   })
   const importRef = useRef(null)
   const pendingImportRef = useRef(null)
+  const pdfImportRef = useRef(null)
+  const pendingPdfRef = useRef(null)
+  const [pdfBusy, setPdfBusy] = useState(false)
 
   const tenantKey = useMemo(() => {
     if (profile?.tenantKey) return String(profile.tenantKey)
@@ -419,6 +424,11 @@ export default function TemplateModal({
       importRef.current?.click()
       return
     }
+    if (form.templateType === 'pdf') {
+      pendingPdfRef.current = { name }
+      pdfImportRef.current?.click()
+      return
+    }
     if (form.templateType === 'auto-table') {
       onGenerateFromFields?.()
       setWizardOpen(false)
@@ -443,6 +453,24 @@ export default function TemplateModal({
     }
     setWizardOpen(false)
     onClose?.()
+  }
+
+  const handlePdfFile = async (file) => {
+    if (pdfImportRef.current) pdfImportRef.current.value = ''
+    if (!file) return
+    setPdfBusy(true)
+    notify('正在解析 PDF 并生成模板…')
+    try {
+      const name = pendingPdfRef.current?.name
+      const tpl = await convertPdfFileToTemplate(file, { name })
+      onImportTemplate?.(tpl)
+      setWizardOpen(false)
+      onClose?.()
+    } catch (e) {
+      notify(e?.message || 'PDF 转换失败')
+    } finally {
+      setPdfBusy(false)
+    }
   }
 
   const handleImportFile = (file) => {
@@ -768,6 +796,15 @@ export default function TemplateModal({
               </div>
             </div>
 
+            {form.templateType === 'pdf' && (
+              <div className="tm-wizard-field">
+                <label>PDF 转换说明</label>
+                <div className="tm-wizard-tip">
+                  选择 PDF 文件后会解析第 1 页的文字与位置，自动生成可编辑的排版模板；扫描件（纯图片）暂不支持。
+                </div>
+              </div>
+            )}
+
             {form.templateType === 'online' && (
               <>
                 <div className="tm-wizard-field">
@@ -831,6 +868,14 @@ export default function TemplateModal({
         hidden
         onChange={(e) => handleImportFile(e.target.files?.[0])}
       />
+      <input
+        ref={pdfImportRef}
+        type="file"
+        accept="application/pdf,.pdf"
+        hidden
+        onChange={(e) => handlePdfFile(e.target.files?.[0])}
+      />
+      {pdfBusy && <div className="tm-pdf-busy">正在解析 PDF，请稍候…</div>}
     </div>
   )
 }

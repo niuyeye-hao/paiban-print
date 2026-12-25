@@ -98,8 +98,9 @@ function response(statusCode, payload) {
 }
 
 async function fetchUserName(apiBase, token, userId) {
-  if (!userId) return null
+  if (!userId) return { user: null, error: 'missing userId' }
   const types = ['user_id', 'open_id', 'union_id']
+  let lastError = ''
   for (const type of types) {
     try {
       const res = await requestJson(
@@ -111,13 +112,14 @@ async function fetchUserName(apiBase, token, userId) {
         const u = data.data.user
         const avatar =
           u.avatar?.avatar_240 || u.avatar?.avatar_72 || u.avatar?.avatar_origin || u.avatar?.avatar_thumb || ''
-        return { name: u.name || '', avatar }
+        return { user: { name: u.name || '', avatar }, error: '' }
       }
+      lastError = `${type}: HTTP ${res.status} code=${data?.code} msg=${data?.msg || ''}`
     } catch (e) {
-      // 尝试下一种 ID 类型
+      lastError = `${type}: ${e?.message || 'request failed'}`
     }
   }
-  return null
+  return { user: null, error: lastError }
 }
 
 exports.main = async (event) => {
@@ -138,6 +140,7 @@ exports.main = async (event) => {
     const token = await getTenantToken(apiBase, appId, appSecret)
     let company = ''
     let tenantKey = inputTenantKey
+    let tenantError = ''
     try {
       const res = await requestJson(`${apiBase}/open-apis/tenant/v2/tenant/query`, {
         headers: { Authorization: `Bearer ${token}` },
@@ -146,11 +149,14 @@ exports.main = async (event) => {
       if (res.status < 400 && res.data?.code === 0 && t) {
         company = t.name || t.display_name || ''
         tenantKey = t.tenant_key || tenantKey
+      } else {
+        tenantError = `HTTP ${res.status} code=${res.data?.code} msg=${res.data?.msg || ''}`
       }
     } catch (e) {
-      // 租户信息查询失败时仍可返回授权判断
+      tenantError = e?.message || 'request failed'
     }
-    const user = await fetchUserName(apiBase, token, userId)
+    const userRes = await fetchUserName(apiBase, token, userId)
+    const user = userRes.user
     const allowedRaw = process.env.FEISHU_ALLOWED_TENANTS || DEFAULT_ALLOWED_TENANTS
     const allowed = allowedRaw
       .split(',')
@@ -164,6 +170,10 @@ exports.main = async (event) => {
       userName: user?.name || '',
       avatar: user?.avatar || '',
       authorized,
+      debug: {
+        tenant: tenantError,
+        user: userRes.error,
+      },
     })
   } catch (e) {
     return response(200, { ok: false, error: e?.message || '获取飞书身份信息失败' })

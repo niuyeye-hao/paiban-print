@@ -20,12 +20,12 @@ function getCloud() {
     (lib.DYNAMIC_CURRENT_ENV != null && lib.DYNAMIC_CURRENT_ENV)
   const opts = { env }
   // Web（HTTP）云函数不会注入 TENCENTCLOUD_SECRETID 等鉴权环境变量，需显式配置密钥
-  const secretId = process.env.CLOUDBASE_SECRET_ID || process.env.TENCENTCLOUD_SECRETID || ''
-  const secretKey = process.env.CLOUDBASE_SECRET_KEY || process.env.TENCENTCLOUD_SECRETKEY || ''
+  const secretId = process.env.TEAM_TEMPLATES_SECRET_ID || process.env.TENCENTCLOUD_SECRETID || ''
+  const secretKey = process.env.TEAM_TEMPLATES_SECRET_KEY || process.env.TENCENTCLOUD_SECRETKEY || ''
   if (secretId && secretKey) {
     opts.secretId = secretId
     opts.secretKey = secretKey
-    const token = process.env.CLOUDBASE_SESSION_TOKEN || process.env.TENCENTCLOUD_SESSIONTOKEN || ''
+    const token = process.env.TEAM_TEMPLATES_SESSION_TOKEN || process.env.TENCENTCLOUD_SESSIONTOKEN || ''
     if (token) opts.sessionToken = token
   }
   cachedCloud = { app: lib.init(opts), isWx }
@@ -107,12 +107,12 @@ exports.main = async (event) => {
 
   try {
     const hasSecret =
-      (process.env.CLOUDBASE_SECRET_ID || process.env.TENCENTCLOUD_SECRETID) &&
-      (process.env.CLOUDBASE_SECRET_KEY || process.env.TENCENTCLOUD_SECRETKEY)
+      (process.env.TEAM_TEMPLATES_SECRET_ID || process.env.TENCENTCLOUD_SECRETID) &&
+      (process.env.TEAM_TEMPLATES_SECRET_KEY || process.env.TENCENTCLOUD_SECRETKEY)
     if (!hasSecret) {
       return response(200, {
         ok: false,
-        error: '云函数未配置访问密钥：请在云函数环境变量中添加 CLOUDBASE_SECRET_ID 和 CLOUDBASE_SECRET_KEY 后重新部署',
+        error: '云函数未配置访问密钥：请在云函数环境变量中添加 TEAM_TEMPLATES_SECRET_ID 和 TEAM_TEMPLATES_SECRET_KEY 后重新部署',
       })
     }
     const { app, isWx } = getCloud()

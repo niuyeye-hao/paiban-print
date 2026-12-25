@@ -8981,3 +8981,42 @@ button {
     font-size: 10px;
   }
 }
+
+/* 顶部数据与模板信息两行做窄 */
+.sb-data-card,
+.sb-tpl-card {
+  padding: 6px 9px;
+  gap: 5px;
+  border-radius: 8px;
+}
+.sb-data-card .sb-card-icon,
+.sb-tpl-card .sb-tpl-icon {
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+}
+.sb-data-card .sb-card-title {
+  font-size: 12px;
+  line-height: 1.25;
+}
+.sb-tpl-card {
+  gap: 4px;
+}
+.sb-tpl-name {
+  font-size: 12px;
+  line-height: 1.25;
+}
+.sb-tpl-card .sb-match {
+  font-size: 10.5px;
+  line-height: 1.15;
+}
+.sb-tpl-actions {
+  gap: 4px;
+}
+.sb-tpl-actions .sb-mini-btn,
+.sb-tpl-actions .sb-btn {
+  height: 25px;
+  padding: 0 6px;
+  font-size: 11px;
+  gap: 3px;
+}

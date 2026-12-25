@@ -73,8 +73,6 @@ export default function SidebarView({
     const m = Number(page.margin)
     return Number.isFinite(m) && m > 0 ? m : 10
   })
-  const [downloadChecked, setDownloadChecked] = useState(true)
-  const [attachChecked, setAttachChecked] = useState(false)
   const landscape = page.width > page.height
   const shortSide = Math.min(page.width, page.height)
   const longSide = Math.max(page.width, page.height)
@@ -144,13 +142,9 @@ export default function SidebarView({
             <div className="sb-card-title">
               {data.tableName || (isFeishu ? '数据表' : '演示数据')} · {(data.fields || []).length} 个字段
             </div>
-            <div className="sb-card-desc">
-              {data.error
-                ? '读取数据失败，请检查插件权限后重试'
-                : isFeishu
-                  ? '选中一条记录即可预览真实数据'
-                  : '在表格里点一下任意一行即可切换记录'}
-            </div>
+            {data.error && (
+              <div className="sb-card-desc">读取数据失败，请检查插件权限后重试</div>
+            )}
           </div>
         </div>
 
@@ -374,60 +368,6 @@ export default function SidebarView({
               >
                 选择记录
               </button>
-            </div>
-          )}
-
-          <div className="sb-output-row">
-            <span className="sb-field-label">输出</span>
-            <label className="sb-check">
-              <input
-                type="checkbox"
-                checked={downloadChecked}
-                onChange={(e) => setDownloadChecked(e.target.checked)}
-              />
-              下载
-            </label>
-            <label className="sb-check">
-              <input
-                type="checkbox"
-                checked={attachChecked}
-                onChange={(e) => setAttachChecked(e.target.checked)}
-              />
-              另存附件
-            </label>
-            <button
-              type="button"
-              className="sb-attach-btn"
-              disabled={pdfBusy || !attachChecked}
-              onClick={() => onArchivePdf?.()}
-              title="生成真实 PDF 并写入当前记录（或当前范围每条记录）的附件字段"
-            >
-              {pdfBusy ? '处理中…' : archiveField ? `写入「${archiveField}」` : '创建「大族智排附件」'}
-            </button>
-          </div>
-
-          {attachChecked && (
-            <div className="sb-attach-target">
-              <select
-                className="select-input sb-attach-select"
-                value={archiveField}
-                onChange={(e) => onChangeArchiveField?.(e.target.value)}
-              >
-                <option value="">自动创建「大族智排附件」</option>
-                {archiveField && !archiveFields.includes(archiveField) && (
-                  <option value={archiveField}>{archiveField}</option>
-                )}
-                {archiveFields.map((name) => (
-                  <option key={name} value={name}>
-                    {name}
-                  </option>
-                ))}
-              </select>
-              <div className="sb-attach-hint">
-                {data.source === 'feishu'
-                  ? '点上方按钮生成 PDF 并自动写入对应记录的附件字段'
-                  : '演示数据仅支持下载 PDF；在飞书插件中可直接写入附件字段'}
-              </div>
             </div>
           )}
 

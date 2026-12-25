@@ -533,7 +533,7 @@ export default function App() {
   const [previewZoom, setPreviewZoom] = useState(0.9)
   const [toastMsg, setToastMsg] = useState('')
   const viewportWidth = useViewportWidth()
-  const isNarrow = viewportWidth <= 1120
+  const isNarrow = !isFeishuEnv() || viewportWidth <= 1120
   const [leftOpen, setLeftOpen] = useState(false)
   const [rightOpen, setRightOpen] = useState(false)
   const [leftCollapsed, setLeftCollapsed] = useState(false)
@@ -2411,7 +2411,7 @@ export default function App() {
           }}
         />
       )}
-      <div id="app-shell" className="app-shell">
+      <div id="app-shell" className={`app-shell ${!isFeishuEnv() ? 'web-embed' : ''}`}>
         {isNarrow && mode !== 'preview' && (
           <TopBar
             template={activeTemplate}

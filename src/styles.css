@@ -9020,3 +9020,15 @@ button {
   font-size: 11px;
   gap: 3px;
 }
+
+/* 网页直接打开时与多维表格侧边栏保持同一版式 */
+#root {
+  background: #eceff3;
+}
+.app-shell.web-embed {
+  width: 100%;
+  max-width: 520px;
+  margin: 0 auto;
+  background: #f5f6f7;
+  box-shadow: 0 0 28px rgba(15, 23, 42, 0.1);
+}

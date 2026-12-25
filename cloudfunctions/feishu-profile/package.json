@@ -1,0 +1,7 @@
+{
+  "name": "feishu-profile",
+  "version": "1.0.0",
+  "description": "获取当前飞书用户姓名、企业名称和授权状态",
+  "main": "index.js",
+  "dependencies": {}
+}

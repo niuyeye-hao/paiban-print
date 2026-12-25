@@ -38,6 +38,7 @@ import {
   getFeishuSelectedRecordIds,
   pickFeishuRecordIds,
   getFeishuUserProfile,
+  enrichFeishuProfile,
   getTenantCompanyName,
   DEFAULT_FEISHU_COMPANY,
   uploadFileToRecord,
@@ -480,19 +481,22 @@ export default function App() {
   useEffect(() => {
     let cancelled = false
     getFeishuUserProfile()
+      .then((info) => enrichFeishuProfile(info))
       .then((info) => {
         if (cancelled || !info) return
         const tenantKey = info.tenantKey || ''
-        const mappedCompany = getTenantCompanyName(tenantKey) || (isFeishuEnv() ? DEFAULT_FEISHU_COMPANY : '')
+        const mappedCompany = info.remoteVerified
+          ? info.company || ''
+          : getTenantCompanyName(tenantKey) || (isFeishuEnv() ? DEFAULT_FEISHU_COMPANY : '')
         const resolvedCompany = mappedCompany || info.company || ''
         setProfile((p) => {
           const next = { ...p }
           let changed = false
-          if (info.name && (!p.name || p.name === '企业用户')) {
+          if (info.name && (info.remoteVerified || !p.name || p.name === '企业用户') && p.name !== info.name) {
             next.name = info.name
             changed = true
           }
-          if (info.avatar && !p.avatar) {
+          if (info.avatar && (info.remoteVerified || !p.avatar) && p.avatar !== info.avatar) {
             next.avatar = info.avatar
             changed = true
           }

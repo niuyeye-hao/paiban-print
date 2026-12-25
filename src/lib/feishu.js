@@ -1,3 +1,5 @@
+import { fetchFeishuIdentity } from './authApi'
+
 function withTimeout(promise, ms, label = 'timeout') {
   return new Promise((resolve, reject) => {
     const timer = setTimeout(() => reject(new Error(label)), ms)
@@ -519,6 +521,30 @@ export async function getFeishuUserProfile() {
     return out
   } catch (e) {
     return null
+  }
+}
+
+/**
+ * 通过云端函数补齐真实姓名、企业名称与授权状态。
+ * 未配置云端接口或调用失败时，保留本地读取到的信息。
+ */
+export async function enrichFeishuProfile(base) {
+  const profile = { ...(base || {}) }
+  if (!profile.tenantKey && !profile.userId) return profile
+  const remote = await fetchFeishuIdentity({
+    userId: profile.userId || '',
+    tenantKey: profile.tenantKey || '',
+  })
+  if (!remote) return profile
+  const mapped = getTenantCompanyName(remote.tenantKey || profile.tenantKey)
+  return {
+    ...profile,
+    name: remote.userName || profile.name,
+    avatar: remote.avatar || profile.avatar,
+    company: remote.company || mapped || profile.company,
+    tenantKey: remote.tenantKey || profile.tenantKey,
+    authorized: remote.authorized !== false,
+    remoteVerified: true,
   }
 }
 

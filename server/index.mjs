@@ -385,6 +385,61 @@ app.get('/api/health', (req, res) => {
   })
 })
 
+app.post('/api/feishu-profile', async (req, res) => {
+  const { userId = '', tenantKey: inputTenantKey = '' } = req.body || {}
+  if (!FEISHU_APP_ID || !FEISHU_APP_SECRET) {
+    return res.json({ ok: false, error: '未配置 FEISHU_APP_ID / FEISHU_APP_SECRET' })
+  }
+  try {
+    const token = await getTenantToken()
+    let company = ''
+    let tenantKey = String(inputTenantKey || '').trim()
+    try {
+      const r = await fetch(`${FEISHU_API_BASE}/open-apis/tenant/v2/tenant/query`, {
+        headers: { Authorization: `Bearer ${token}` },
+      })
+      const data = await r.json().catch(() => null)
+      const t = data?.data?.tenant
+      if (r.ok && data?.code === 0 && t) {
+        company = t.name || t.display_name || ''
+        tenantKey = t.tenant_key || tenantKey
+      }
+    } catch (e) {
+      // ignore
+    }
+    let userName = ''
+    let avatar = ''
+    if (userId) {
+      for (const type of ['user_id', 'open_id', 'union_id']) {
+        try {
+          const r = await fetch(
+            `${FEISHU_API_BASE}/open-apis/contact/v3/users/${encodeURIComponent(userId)}?user_id_type=${type}`,
+            { headers: { Authorization: `Bearer ${token}` } },
+          )
+          const data = await r.json().catch(() => null)
+          const u = data?.data?.user
+          if (r.ok && data?.code === 0 && u) {
+            userName = u.name || ''
+            avatar = u.avatar?.avatar_240 || u.avatar?.avatar_72 || u.avatar?.avatar_origin || ''
+            break
+          }
+        } catch (e) {
+          // 尝试下一种 ID 类型
+        }
+      }
+    }
+    const allowedRaw = process.env.FEISHU_ALLOWED_TENANTS || '7615428792421223377'
+    const allowed = String(allowedRaw)
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean)
+    const authorized = allowed.includes('*') || (tenantKey && allowed.includes(tenantKey))
+    res.json({ ok: true, tenantKey, company, userName, avatar, authorized })
+  } catch (e) {
+    res.json({ ok: false, error: e?.message || '获取飞书身份信息失败' })
+  }
+})
+
 app.post('/api/automation/templates', (req, res) => {
   try {
     const { template, templateId: givenId } = req.body || {}

@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react'
 import Icon from './Icon'
-import { DEFAULT_FEISHU_COMPANY, getFeishuUserProfile, getTenantCompanyName, isFeishuEnv } from '../lib/feishu'
+import { DEFAULT_FEISHU_COMPANY, enrichFeishuProfile, getFeishuUserProfile, getTenantCompanyName, isFeishuEnv } from '../lib/feishu'
 
 function shortTenant(key) {
   const s = String(key || '')
@@ -63,6 +63,7 @@ export default function AuthGate({ onAuthed, onSkip }) {
       return undefined
     }
     getFeishuUserProfile()
+      .then((info) => enrichFeishuProfile(info))
       .then((info) => {
         if (cancelled || !info) return
         setProfile((p) => ({
@@ -72,6 +73,8 @@ export default function AuthGate({ onAuthed, onSkip }) {
           company: resolveCompany(info.tenantKey, info.company || p.company),
           tenantKey: info.tenantKey || p.tenantKey,
           userId: info.userId || p.userId,
+          authorized: info.authorized,
+          remoteVerified: info.remoteVerified,
         }))
       })
       .catch(() => {})
@@ -180,6 +183,11 @@ export default function AuthGate({ onAuthed, onSkip }) {
               </div>
             </div>
 
+            {profile.authorized === false && (
+              <div className="ag-notice ag-denied">
+                你没有「排版打印」的使用权限。当前账号：{profile.name}（{profile.company || '未知企业'}），请联系管理员开通后重试。
+              </div>
+            )}
             {notice && <div className="ag-notice">{notice}</div>}
 
             <div className="ag-actions">
@@ -187,7 +195,7 @@ export default function AuthGate({ onAuthed, onSkip }) {
                 type="button"
                 className="btn btn-primary ag-auth-btn"
                 onClick={authorize}
-                disabled={busy || loading}
+                disabled={busy || loading || profile.authorized === false}
               >
                 {busy ? '登录中…' : loading ? '正在识别飞书用户…' : '授权并登录'}
               </button>

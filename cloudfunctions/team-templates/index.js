@@ -193,7 +193,7 @@ exports.main = async (event) => {
     return response(200, { ok: false, error: `不支持的操作：${action}` })
   } catch (e) {
     const msg = e?.message || '企业模板服务异常'
-    if (/not\s*found|RESOURCE_NOT_FOUND/i.test(msg)) {
+    if (/not\s*found|not\s*exist|NotFound|RESOURCE_NOT_FOUND|COLLECTION_NOT_EXIST/i.test(msg)) {
       return response(200, {
         ok: false,
         error: `${msg}（请确认 CloudBase 已开通「文档型数据库」并存在集合 ${COLLECTION}${

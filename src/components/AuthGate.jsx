@@ -131,7 +131,6 @@ export default function AuthGate({ onAuthed, onSkip }) {
           </span>
           <div>
             <div className="ag-title">排版打印</div>
-            <div className="ag-sub">DocuGenius · 多维表格插件复刻版</div>
           </div>
           <span className="ag-plan">团队版</span>
         </div>
@@ -154,32 +153,11 @@ export default function AuthGate({ onAuthed, onSkip }) {
                           ? `飞书组织 · ${shortTenant(profile.tenantKey)}`
                           : '当前飞书组织'}
                   </div>
-                  <div className="ag-org-meta" title={profile.tenantKey || ''}>
-                    租户标识：{profile.tenantKey || '未获取'} · 当前用户：{loading ? '读取中…' : profile.name}
-                  </div>
                 </div>
                 <span className={`ag-org-ok ${diffTenant ? 'ag-org-diff' : ''}`}>
                   <Icon name={diffTenant ? 'close' : 'check'} size={12} />
                   {diffTenant ? '不同租户' : sameTenant ? '同组织' : tenantKnown ? '首次授权' : '已登录'}
                 </span>
-              </div>
-              <div className="ag-org-desc">
-                已自动读取当前飞书用户与租户标识，用于判断使用人是否属于同一飞书租户；同一租户成员会自动显示所属企业名称。
-              </div>
-            </div>
-
-            <div className="ag-perm-list">
-              <div className="ag-perm">
-                <Icon name="check" size={13} />
-                读取当前多维表格的字段与记录
-              </div>
-              <div className="ag-perm">
-                <Icon name="check" size={13} />
-                使用排版模板与导出打印功能
-              </div>
-              <div className="ag-perm">
-                <Icon name="check" size={13} />
-                使用团队版签名协作与自动化能力
               </div>
             </div>
 

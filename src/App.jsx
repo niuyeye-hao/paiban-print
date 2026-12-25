@@ -1643,6 +1643,33 @@ export default function App() {
     [templates, selectTemplate, history, data.source, applyDemoDataset, toast, isNarrow, doc.logoKey],
   )
 
+  const useEnterpriseTemplate = useCallback(
+    (tpl) => {
+      if (!tpl) return
+      const existing = templates.find(
+        (t) => (tpl.id && t.teamTemplateId === tpl.id) || (!tpl.id && t.name === tpl.name && t.teamTemplateId),
+      )
+      if (existing) {
+        selectTemplate(existing.id)
+        toast(`已切换到企业模板「${existing.name}」`)
+        return
+      }
+      const copy = applyBrandLogoToTemplate(structuredClone(tpl), doc.logoKey)
+      copy.id = uid('tpl')
+      copy.builtin = false
+      copy.draft = true
+      copy.teamTemplateId = tpl.id || ''
+      delete copy.scenarioId
+      copy.dataset = copy.dataset || 'inventory'
+      history.update((d) => ({ ...d, templates: [...d.templates, copy], activeId: copy.id }))
+      if (data.source === 'demo') applyDemoDataset(copy)
+      setSelectedElementId(null)
+      if (isNarrow) setLeftOpen(false)
+      toast(`已使用企业模板「${copy.name}」`)
+    },
+    [templates, selectTemplate, history, data.source, applyDemoDataset, toast, isNarrow, doc.logoKey],
+  )
+
   const generateFromFields = useCallback(() => {
     const skip = new Set(['明细', '教育经历', '产品图片', '员工照片'])
     const fields = (data.fields || []).filter((f) => !skip.has(f.name))
@@ -3085,6 +3112,8 @@ export default function App() {
           onNewTemplate={newTemplate}
           onCreateTemplate={newTemplate}
           onUseScenarioTemplate={useScenarioTemplate}
+          onUseEnterpriseTemplate={useEnterpriseTemplate}
+          profile={profile}
           onGenerateFromFields={generateFromFields}
           onGenerateViewTemplate={generateViewTemplate}
           onImportTemplate={importTemplate}

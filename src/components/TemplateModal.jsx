@@ -1,9 +1,10 @@
-import React, { useMemo, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Icon from './Icon'
 import { Sheet } from './PrintSheet'
 import { SCENARIO_CATEGORIES } from '../lib/scenarioTemplates'
 import { getTemplateDataset } from '../lib/exampleData'
 import { applyBrandLogoToTemplate } from '../data/brand'
+import { fetchTeamTemplates, publishTeamTemplate, removeTeamTemplate } from '../lib/teamTemplatesApi'
 
 const PX_PER_MM = 96 / 25.4
 
@@ -66,6 +67,8 @@ function TemplateCard({
   onRestore,
   onPurge,
   onExport,
+  onPublishTeam,
+  onDeleteTeam,
 }) {
   const { template, record, records, isDraft, active } = item
   const typeKey = template.templateType || 'online'
@@ -102,6 +105,11 @@ function TemplateCard({
                     彻底删除
                   </button>
                 </>
+              ) : item.source === 'enterprise' ? (
+                <button type="button" className="danger" onClick={onDeleteTeam}>
+                  <Icon name="trash" size={13} />
+                  删除企业模板
+                </button>
               ) : (
                 <>
                   <button type="button" onClick={onRename}>
@@ -116,6 +124,12 @@ function TemplateCard({
                     <Icon name="download" size={13} />
                     导出模板 JSON
                   </button>
+                  {onPublishTeam && (
+                    <button type="button" onClick={onPublishTeam}>
+                      <Icon name="send" size={13} />
+                      发布到企业模板
+                    </button>
+                  )}
                   <div className="tm-menu-sep" />
                   <button type="button" className="danger" onClick={onTrash}>
                     <Icon name="trash" size={13} />
@@ -176,6 +190,7 @@ export default function TemplateModal({
   onSaveTemplate,
   onNewTemplate,
   onUseScenarioTemplate,
+  onUseEnterpriseTemplate,
   onGenerateFromFields,
   onGenerateViewTemplate,
   onImportTemplate,
@@ -190,6 +205,7 @@ export default function TemplateModal({
   onPurgeTemplate,
   onExportTemplate,
   onCreateTemplate,
+  profile,
 }) {
   const [folder, setFolder] = useState('all')
   const [scenarioCat, setScenarioCat] = useState('all')
@@ -197,6 +213,9 @@ export default function TemplateModal({
   const [openMenuId, setOpenMenuId] = useState('')
   const [wizardOpen, setWizardOpen] = useState(false)
   const [notice, setNotice] = useState('')
+  const [teamRows, setTeamRows] = useState([])
+  const [teamStatus, setTeamStatus] = useState('idle')
+  const [teamError, setTeamError] = useState('')
   const [form, setForm] = useState({
     name: '未命名排版',
     templateType: 'online',
@@ -205,6 +224,63 @@ export default function TemplateModal({
   })
   const importRef = useRef(null)
   const pendingImportRef = useRef(null)
+
+  const tenantKey = useMemo(() => {
+    if (profile?.tenantKey) return String(profile.tenantKey)
+    try {
+      const auth = JSON.parse(localStorage.getItem('paiban.auth.v1') || 'null')
+      if (auth?.tenantKey) return String(auth.tenantKey)
+      const saved = JSON.parse(localStorage.getItem('paiban.profile.v1') || 'null')
+      if (saved?.tenantKey) return String(saved.tenantKey)
+    } catch (e) {
+      // ignore
+    }
+    return ''
+  }, [profile])
+
+  const loadTeamTemplates = useCallback(async () => {
+    if (!tenantKey) {
+      setTeamStatus('error')
+      setTeamError('未获取到当前租户信息')
+      return
+    }
+    setTeamStatus('loading')
+    setTeamError('')
+    try {
+      const res = await fetchTeamTemplates(tenantKey)
+      const rows = (res.templates || [])
+        .map((row) => {
+          if (!row?.template || !Array.isArray(row.template.elements)) return null
+          const template = applyBrandLogoToTemplate(row.template, logoKey)
+          template.id = template.id || `team_${row.id}`
+          template.name = row.name || template.name || '企业模板'
+          template.builtin = false
+          const ds = getTemplateDataset(template)
+          return {
+            key: `team:${row.id}`,
+            remoteId: row.id,
+            template,
+            source: 'enterprise',
+            category: '企业模板',
+            record: ds.records[0] || {},
+            records: ds.records,
+            updatedAt: row.updatedAt || 0,
+            updatedBy: row.updatedBy || '',
+          }
+        })
+        .filter(Boolean)
+      setTeamRows(rows)
+      setTeamStatus('ready')
+    } catch (e) {
+      setTeamRows([])
+      setTeamStatus('error')
+      setTeamError(e?.message || '企业模板服务暂不可用')
+    }
+  }, [tenantKey, logoKey])
+
+  useEffect(() => {
+    loadTeamTemplates()
+  }, [loadTeamTemplates])
 
   const scenarioGroups = useMemo(
     () =>
@@ -240,7 +316,7 @@ export default function TemplateModal({
           key: t.id,
           template: t,
           source: 'mine',
-          category: t.builtin ? '企业模板' : t.draft ? '草稿' : '我的模板',
+          category: t.builtin ? '内置模板' : t.draft ? '草稿' : '我的模板',
           isDraft: !!t.draft,
           trashed: !!t.trashed,
           active: t.id === activeId,
@@ -253,6 +329,12 @@ export default function TemplateModal({
 
   const activeTemplates = myItems.filter((x) => !x.trashed)
   const trashedItems = myItems.filter((x) => x.trashed)
+  const enterpriseItems = useMemo(() => {
+    if (teamStatus === 'ready') return teamRows
+    if (teamStatus === 'loading') return []
+    return activeTemplates.filter((x) => x.template.builtin)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [teamStatus, teamRows, activeTemplates])
 
   const kw = query.trim().toLowerCase()
   const matchQuery = (item) =>
@@ -265,26 +347,61 @@ export default function TemplateModal({
     if (folder === 'all') list = activeTemplates
     else if (folder === 'uncategorized') list = activeTemplates.filter((x) => !x.template.folder)
     else if (folder === 'scenario') list = scenarioItems
-    else if (folder === 'enterprise') list = activeTemplates.filter((x) => x.template.builtin)
+    else if (folder === 'enterprise') list = enterpriseItems
     else if (folder === 'trash') list = trashedItems
     return list.filter(matchQuery)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [folder, activeTemplates, scenarioItems, trashedItems, query])
+  }, [folder, activeTemplates, scenarioItems, enterpriseItems, trashedItems, query])
 
   const folders = [
     { key: 'all', label: '全部模板', icon: 'library', count: activeTemplates.length },
     { key: 'uncategorized', label: '未分类', icon: 'template', count: activeTemplates.filter((x) => !x.template.folder).length },
     { key: 'scenario', label: '场景模板', icon: 'module', count: scenarioItems.length },
-    { key: 'enterprise', label: '企业模板', icon: 'template', count: activeTemplates.filter((x) => x.template.builtin).length },
+    { key: 'enterprise', label: '企业模板', icon: 'template', count: enterpriseItems.length },
     { key: 'trash', label: '废纸篓', icon: 'trash', count: trashedItems.length },
   ]
 
   const folderLabel = folders.find((f) => f.key === folder)?.label || '全部模板'
   const isTrash = folder === 'trash'
 
+  const handlePublishTeam = async (tpl) => {
+    if (!tenantKey) {
+      notify('未获取到当前租户，无法发布到企业模板')
+      return
+    }
+    if (tpl.locked) {
+      notify('模板已锁定，请先解锁后再发布')
+      return
+    }
+    if (!window.confirm(`确认将「${tpl.name}」发布到企业模板？同企业成员均可查看并使用该模板。`)) return
+    try {
+      const payload = JSON.parse(JSON.stringify(tpl))
+      delete payload.trashed
+      delete payload.draft
+      await publishTeamTemplate({ tenantKey, template: payload, operator: profile?.name || '' })
+      notify(`已发布「${tpl.name}」到企业模板`)
+      loadTeamTemplates()
+    } catch (e) {
+      notify(e?.message || '发布到企业模板失败')
+    }
+  }
+
+  const handleDeleteTeam = async (item) => {
+    if (!tenantKey) return
+    if (!window.confirm(`确认从企业模板删除「${item.template.name}」？删除后同企业成员将无法在企业模板中看到它。`)) return
+    try {
+      await removeTeamTemplate({ tenantKey, id: item.remoteId || item.template.id })
+      notify(`已删除企业模板「${item.template.name}」`)
+      loadTeamTemplates()
+    } catch (e) {
+      notify(e?.message || '删除企业模板失败')
+    }
+  }
+
   const handleUse = (item) => {
     if (item.trashed) return
     if (item.source === 'scenario') onUseScenarioTemplate?.(item.template)
+    else if (item.source === 'enterprise') onUseEnterpriseTemplate?.(item.template)
     else onSwitchTemplate?.(item.template.id)
     onClose?.()
   }
@@ -394,6 +511,22 @@ export default function TemplateModal({
           setOpenMenuId('')
           onExportTemplate?.(tpl.id)
         }}
+        onPublishTeam={
+          isMine && !item.trashed
+            ? () => {
+                setOpenMenuId('')
+                handlePublishTeam(tpl)
+              }
+            : null
+        }
+        onDeleteTeam={
+          item.source === 'enterprise'
+            ? () => {
+                setOpenMenuId('')
+                handleDeleteTeam(item)
+              }
+            : null
+        }
         sealImage={sealImage}
       />
     )
@@ -409,8 +542,21 @@ export default function TemplateModal({
     </div>
   )
 
+  const enterpriseEmptyNode = (
+    <div className="tm-empty">
+      <Icon name="template" size={24} />
+      <div className="tm-empty-title">企业模板还是空的</div>
+      <div className="tm-empty-desc">
+        在任意模板卡片右上角「更多」→「发布到企业模板」，同企业成员即可共享使用
+      </div>
+    </div>
+  )
+
   const renderCards = (items) => {
-    if (!items.length) return emptyNode
+    if (!items.length) {
+      if (folder === 'enterprise' && teamStatus === 'ready' && !kw) return enterpriseEmptyNode
+      return emptyNode
+    }
     return <div className="tm-grid">{items.map(renderCard)}</div>
   }
 
@@ -554,8 +700,20 @@ export default function TemplateModal({
                 废纸篓中的模板不会出现在业务侧，可点击卡片右上角「恢复模板」还原。
               </div>
             )}
+            {folder === 'enterprise' && teamStatus === 'loading' && (
+              <div className="tm-trash-hint">正在加载企业模板…</div>
+            )}
+            {folder === 'enterprise' && teamStatus === 'error' && (
+              <div className="tm-trash-hint">
+                云端企业模板暂不可用（{teamError}），当前显示本机内置模板；在模板卡片「更多」中点「发布到企业模板」可共享给同企业成员。
+              </div>
+            )}
             {folder === 'scenario' && renderScenarioTabs()}
-            {folder === 'scenario' ? renderScenarioGroups() : renderCards(currentItems)}
+            {folder === 'scenario' ? (
+              renderScenarioGroups()
+            ) : folder === 'enterprise' && teamStatus === 'loading' ? null : (
+              renderCards(currentItems)
+            )}
           </div>
         </main>
       </div>

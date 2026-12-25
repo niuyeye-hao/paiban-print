@@ -338,16 +338,6 @@ export default function SidebarView({
             </div>
           )}
 
-          <div className="sb-file-row">
-            <span className="sb-field-label">文件名</span>
-            <input
-              className="text-input sb-file-input"
-              value={template.name || ''}
-              placeholder="文件名"
-              onChange={(e) => onRenameTemplate(e.target.value)}
-            />
-          </div>
-
           <div className="sb-btn-row">
             {onOpenUser && (
               <button

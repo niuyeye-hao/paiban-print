@@ -100,39 +100,6 @@ export default function SidebarView({
 
   return (
     <main className="sb-view">
-      <header className="sb-head">
-        <span className="sb-brand-mark">
-          <Icon name="page" size={15} />
-        </span>
-        <span className="sb-brand-name">大族智排</span>
-        <span className="sb-head-spacer" />
-        {loadingData && <span className="sb-loading">正在连接数据…</span>}
-        {onOpenUser && (
-          <button
-            type="button"
-            className="tb-user sb-user"
-            onClick={onOpenUser}
-            title="个人中心 · 使用统计"
-          >
-            {profile?.avatar ? (
-              <img className="tb-user-avatar" src={profile.avatar} alt={profile?.name || '用户'} />
-            ) : (
-              <span className="tb-user-avatar tb-user-avatar-fallback">
-                {(profile?.name || '企业用户').trim().slice(0, 1)}
-              </span>
-            )}
-            <span className="tb-user-name">{profile?.name || '企业用户'}</span>
-          </button>
-        )}
-        <button
-          className="icon-btn sb-menu-btn"
-          onClick={onOpenDrawer}
-          title="数据 / 组件 / 模块 / 场景"
-        >
-          <Icon name="menu" size={17} />
-        </button>
-      </header>
-
       <div className="sb-scroll">
         <div className="sb-card sb-data-card">
           <span className={`sb-card-icon ${data.error ? 'error' : ''}`}>
@@ -382,6 +349,20 @@ export default function SidebarView({
           </div>
 
           <div className="sb-btn-row">
+            {onOpenUser && (
+              <button
+                type="button"
+                className="sb-avatar-btn"
+                onClick={onOpenUser}
+                title="个人中心 · 使用统计"
+              >
+                {profile?.avatar ? (
+                  <img src={profile.avatar} alt={profile?.name || '用户'} />
+                ) : (
+                  <span>{(profile?.name || '企业用户').trim().slice(0, 1)}</span>
+                )}
+              </button>
+            )}
             <button className="btn btn-primary sb-main-btn" onClick={onPrint}>
               打印
             </button>

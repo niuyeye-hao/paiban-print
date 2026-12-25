@@ -73,13 +73,19 @@ function allowedTenants() {
 
 let collectionReady = false
 async function ensureCollection(db) {
-  if (collectionReady) return
+  if (collectionReady) return ''
   try {
     await db.createCollection(COLLECTION)
+    collectionReady = true
+    return ''
   } catch (e) {
-    // 集合已存在时忽略
+    const msg = e?.message || String(e || '')
+    if (/exist/i.test(msg)) {
+      collectionReady = true
+      return ''
+    }
+    return msg
   }
-  collectionReady = true
 }
 
 exports.main = async (event) => {
@@ -105,6 +111,7 @@ exports.main = async (event) => {
     return response(200, { ok: false, error: `当前租户 ${tenantKey} 未开通企业模板共享` })
   }
 
+  let createErr = ''
   try {
     const hasSecret =
       (process.env.TEAM_TEMPLATES_SECRET_ID || process.env.TENCENTCLOUD_SECRETID) &&
@@ -117,7 +124,7 @@ exports.main = async (event) => {
     }
     const { app, isWx } = getCloud()
     const db = app.database()
-    await ensureCollection(db)
+    createErr = await ensureCollection(db)
     const col = db.collection(COLLECTION)
     const wrap = (obj) => (isWx ? { data: obj } : obj)
 
@@ -185,6 +192,15 @@ exports.main = async (event) => {
 
     return response(200, { ok: false, error: `不支持的操作：${action}` })
   } catch (e) {
-    return response(200, { ok: false, error: e?.message || '企业模板服务异常' })
+    const msg = e?.message || '企业模板服务异常'
+    if (/not\s*found|RESOURCE_NOT_FOUND/i.test(msg)) {
+      return response(200, {
+        ok: false,
+        error: `${msg}（请确认 CloudBase 已开通「文档型数据库」并存在集合 ${COLLECTION}${
+          typeof createErr === 'string' && createErr ? `；自动建集合失败：${createErr}` : ''
+        }）`,
+      })
+    }
+    return response(200, { ok: false, error: msg })
   }
 }

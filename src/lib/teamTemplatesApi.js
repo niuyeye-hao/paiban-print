@@ -10,6 +10,7 @@ function candidates() {
   push(envUrl)
   const base = getApiBase()
   if (base) push(`${base}/team-templates`)
+  push('https://zhihuipaiban.top/team-templates')
   push('https://then-goose-d6gzghpg62c110513-14375014.ap-shanghai.app.tcloudbase.com/team-templates')
   push('https://then-goose.service.tcloudbase.com/team-templates')
   push('https://then-goose.api.tcloudbasegateway.com/v1/functions/team-templates')

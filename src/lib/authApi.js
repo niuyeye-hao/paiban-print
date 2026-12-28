@@ -32,6 +32,8 @@ export function getAuthApiCandidates() {
   }
   const base = getApiBase()
   if (base) push(`${base}/api/feishu-profile`)
+  // 自有备案域名（绑定 CloudBase HTTP 访问服务后生效）
+  push('https://zhihuipaiban.top/feishu-profile')
   // 当前环境已部署的 CloudBase 云函数 HTTP 访问地址
   push('https://then-goose-d6gzghpg62c110513-14375014.ap-shanghai.app.tcloudbase.com/feishu-profile')
   push('https://then-goose.service.tcloudbase.com/feishu-profile')

@@ -1601,8 +1601,12 @@ export default function App() {
       copy.id = uid('tpl')
       copy.builtin = false
       copy.draft = true
+      copy.trashed = false
+      copy.locked = false
       delete copy.scenarioId
+      delete copy.teamTemplateId
       copy.dataset = copy.dataset || 'inventory'
+      copy.updatedAt = Date.now()
       if (!copy.name) copy.name = '导入的排版'
       history.update((d) => ({ ...d, templates: [...d.templates, copy], activeId: copy.id }))
       if (data.source === 'demo') applyDemoDataset(copy)

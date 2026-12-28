@@ -484,9 +484,17 @@ export default function TemplateModal({
           notify('模板 JSON 格式不正确，需包含 page 和 elements')
           return
         }
-        onImportTemplate?.(tpl)
+        const pendingName = pendingImportRef.current?.name
+        pendingImportRef.current = null
+        const nextTpl = { ...tpl }
+        if (pendingName && pendingName !== '未命名排版') nextTpl.name = pendingName
+        if (!nextTpl.name) nextTpl.name = '导入的排版'
+        onImportTemplate?.(nextTpl)
+        setFolder('all')
+        setQuery('')
+        setOpenMenuId('')
         setWizardOpen(false)
-        onClose?.()
+        notify(`已导入模板「${nextTpl.name}」，可在「全部模板」中使用`)
       } catch (e) {
         notify('模板 JSON 解析失败，请检查文件')
       }

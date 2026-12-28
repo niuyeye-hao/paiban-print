@@ -8483,6 +8483,7 @@ button {
 }
 .tm-card {
   position: relative;
+  z-index: 1;
   border: 1px solid #e5e6eb;
   border-radius: 10px;
   padding: 8px;
@@ -8494,6 +8495,10 @@ button {
   border-color: #bcd2ff;
   box-shadow: 0 6px 18px rgba(31, 35, 41, 0.08);
   transform: translateY(-1px);
+  z-index: 5;
+}
+.tm-card:has(.tm-menu) {
+  z-index: 6;
 }
 .tm-card.active {
   border-color: #3370ff;

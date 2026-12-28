@@ -85,7 +85,8 @@ function TemplateCard({
         {!active && isDraft && <span className="tm-badge">草稿</span>}
         {template.locked && !active && !isDraft && <span className="tm-badge tm-badge-lock">已锁定</span>}
         <TemplateThumb template={template} record={record} records={records} sealImage={sealImage} />
-        <div className="tm-card-menu-wrap" onClick={(e) => e.stopPropagation()}>
+      </div>
+      <div className="tm-card-menu-wrap" onClick={(e) => e.stopPropagation()}>
           <button
             type="button"
             className={`tm-menu-btn ${menuOpen ? 'active' : ''}`}
@@ -141,7 +142,6 @@ function TemplateCard({
               )}
             </div>
           )}
-        </div>
       </div>
       <div className="tm-card-name" title={template.name}>
         {template.name}

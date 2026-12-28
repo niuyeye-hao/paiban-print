@@ -30,6 +30,7 @@ export default function RefPreviewHeader({
   onSelectNone,
   onOpenTemplates,
   onSaveTemplate,
+  onExportTemplate,
   onAdaptTemplate,
   onOpenSignFlow,
   onPerfectLayout,
@@ -241,6 +242,10 @@ export default function RefPreviewHeader({
                     <button onClick={() => runMore(onOpenTemplates)}>
                       <Icon name="template" size={14} />
                       模板库 / 全部模板
+                    </button>
+                    <button onClick={() => runMore(onExportTemplate)}>
+                      <Icon name="download" size={14} />
+                      导出模板 JSON
                     </button>
                     <button onClick={() => runMore(onAdaptTemplate)}>
                       <Icon name="sparkle" size={14} />

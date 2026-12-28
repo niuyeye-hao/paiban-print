@@ -2978,6 +2978,7 @@ export default function App() {
                 onSelectNone={selectNoneRecords}
                 onOpenTemplates={() => setTemplateModalOpen(true)}
                 onSaveTemplate={saveTemplate}
+                onExportTemplate={exportTemplate}
                 onAdaptTemplate={adaptActiveTemplate}
                 onOpenSignFlow={() => setSignFlowOpen(true)}
                 onPerfectLayout={handlePerfectLayout}

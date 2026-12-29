@@ -1,4 +1,4 @@
-import { clamp, measureTableRowHeights, resolveText, round } from './utils'
+import { clamp, deepClone, measureTableRowHeights, resolveText, round } from './utils'
 
 const PT_TO_MM = 25.4 / 72
 const ATTACHED_GAP = 1.0
@@ -317,7 +317,7 @@ function shrinkGapsToFit(gaps, heights, available, minAdjustable = 0.8) {
 }
 
 export function adjustModuleSpacing(template, delta) {
-  const tpl = structuredClone(template)
+  const tpl = deepClone(template)
   const { units } = buildUnits(tpl.elements, tpl.page)
   if (units.length < 2) return { template: tpl, changed: false, overflow: false }
   const originalGaps = unitGaps(units)
@@ -339,7 +339,7 @@ export function adjustModuleSpacing(template, delta) {
 }
 
 export function scaleTemplateFonts(template, factor, options = {}) {
-  const tpl = structuredClone(template)
+  const tpl = deepClone(template)
   ;(tpl.elements || []).forEach((el) => {
     if (!el) return
     if (el.style?.fontSize) {
@@ -354,7 +354,7 @@ export function scaleTemplateFonts(template, factor, options = {}) {
 }
 
 export function adjustLineHeight(template, delta, options = {}) {
-  const tpl = structuredClone(template)
+  const tpl = deepClone(template)
   ;(tpl.elements || []).forEach((el) => {
     if (!el) return
     if (el.type === 'text' && el.style) {
@@ -371,7 +371,7 @@ export function adjustLineHeight(template, delta, options = {}) {
 }
 
 export function fitOnePage(template, options = {}) {
-  const tpl = structuredClone(template)
+  const tpl = deepClone(template)
   const els = tpl.elements || []
   if (!els.length) return { template: tpl, scale: 1 }
   const page = tpl.page
@@ -396,7 +396,7 @@ export function fitOnePage(template, options = {}) {
 }
 
 export function perfectLayout(template, options = {}) {
-  const tpl = structuredClone(template)
+  const tpl = deepClone(template)
   const page = tpl.page
   if (!tpl.elements?.length) return { template: tpl, scale: 1 }
 

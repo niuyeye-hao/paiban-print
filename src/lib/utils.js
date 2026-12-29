@@ -1,4 +1,16 @@
 let _seq = 0
+
+export function deepClone(value) {
+  if (typeof structuredClone === 'function') {
+    try {
+      return structuredClone(value)
+    } catch (e) {
+      // 旧内核不支持或对象无法结构化克隆时回退到 JSON 克隆
+    }
+  }
+  return JSON.parse(JSON.stringify(value))
+}
+
 export function uid(prefix = 'el') {
   _seq += 1
   return `${prefix}_${Date.now().toString(36)}_${_seq.toString(36)}_${Math.random().toString(36).slice(2, 6)}`

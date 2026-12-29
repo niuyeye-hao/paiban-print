@@ -1,7 +1,6 @@
 import React, { useState } from 'react'
 import Icon from './Icon'
 import { Sheet } from './PrintSheet'
-import TemplateModal from './TemplateModal'
 import { PAGE_PRESETS } from '../lib/templates'
 import { clamp } from '../lib/utils'
 
@@ -66,7 +65,6 @@ export default function SidebarView({
   onChangeLogo,
 }) {
   const [menuOpen, setMenuOpen] = useState(false)
-  const [pickerOpen, setPickerOpen] = useState(false)
   const page = template.page
   const marginPreset = page.marginPreset || '自定义'
   const [customMargin, setCustomMargin] = useState(() => {
@@ -134,7 +132,7 @@ export default function SidebarView({
             </div>
           </div>
           <div className="sb-tpl-actions">
-            <button className="sb-mini-btn" onClick={() => setPickerOpen(true)}>
+            <button className="sb-mini-btn" onClick={onOpenTemplates}>
               切换模板
               <Icon name="chevronDown" size={11} />
             </button>
@@ -388,24 +386,6 @@ export default function SidebarView({
         </div>
       </div>
 
-      {pickerOpen && (
-        <TemplateModal
-          onClose={() => setPickerOpen(false)}
-          templates={templates || []}
-          activeId={activeId}
-          data={data}
-          currentRecord={current}
-          records={records}
-          onSwitchTemplate={onSwitchTemplate}
-          onSaveTemplate={onSaveTemplate}
-          onNewTemplate={onNewTemplate}
-          onUseScenarioTemplate={onUseScenarioTemplate}
-          onGenerateFromFields={onGenerateFromFields}
-          onGenerateViewTemplate={onGenerateViewTemplate}
-          onToast={onToast}
-          logoKey={logoKey}
-        />
-      )}
     </main>
   )
 }

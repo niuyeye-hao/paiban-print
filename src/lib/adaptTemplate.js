@@ -1,4 +1,4 @@
-import { parseArrayValue } from './utils'
+import { deepClone, parseArrayValue } from './utils'
 
 const SEMANTIC_GROUPS = [
   ['单号', '编号', '号码'],
@@ -225,7 +225,7 @@ function chooseArrayColumns(actualKeys, oldColumns) {
 }
 
 export function adaptTemplateToData(template, ctx = {}) {
-  const adapted = structuredClone(template)
+  const adapted = deepClone(template)
   const record = ctx.record || {}
   const records = ctx.records || []
   const logoName = ctx.logoName || '公司名称'
@@ -303,7 +303,7 @@ export function adaptTemplateToData(template, ctx = {}) {
   const nextElements = []
 
   ;(adapted.elements || []).forEach((el) => {
-    const next = structuredClone(el)
+    const next = deepClone(el)
     if (next.type === 'text') {
       const res = remapText(next.text, scalarMap)
       if (res.had && !res.text) {

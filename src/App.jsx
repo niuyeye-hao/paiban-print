@@ -30,7 +30,7 @@ import { adaptTemplateToData } from './lib/adaptTemplate.js'
 import { adjustModuleSpacing, adjustLineHeight, scaleTemplateFonts, fitOnePage, perfectLayout, applyPageMargin } from './lib/autoLayout.js'
 import { getTemplateDataset } from './lib/exampleData.js'
 import { TEXT_STYLE, PAGE_PRESETS, buildBlankTemplate, builtinTemplates, makeElement } from './lib/templates.js'
-import { clamp, downloadJson, recordLabel, round, sigKeyOf, uid } from './lib/utils.js'
+import { clamp, deepClone, downloadJson, recordLabel, round, sigKeyOf, uid } from './lib/utils.js'
 import {
   isFeishuEnv,
   loadFeishuTable,
@@ -292,7 +292,7 @@ function migrateStoredTemplates(parsed) {
       return { ...fresh, name: t.name || fresh.name }
     }
     if (t.scenarioId && freshScenarios.has(t.scenarioId)) {
-      const fresh = structuredClone(freshScenarios.get(t.scenarioId))
+      const fresh = deepClone(freshScenarios.get(t.scenarioId))
       return {
         ...fresh,
         id: t.id,
@@ -1184,7 +1184,7 @@ export default function App() {
       if (!src) return
       const page = activeTemplate.page
       const copy = {
-        ...structuredClone(src),
+        ...deepClone(src),
         id: uid(src.type),
         x: clamp(round(src.x + 4, 0.5), 0, Math.max(0, page.width - src.w)),
         y: clamp(round(src.y + 4, 0.5), 0, Math.max(0, page.height - src.h)),
@@ -1489,7 +1489,7 @@ export default function App() {
     (id) => {
       const src = templates.find((t) => t.id === id)
       if (!src) return
-      const copy = structuredClone(src)
+      const copy = deepClone(src)
       copy.id = uid('tpl')
       copy.builtin = false
       copy.draft = true
@@ -1597,7 +1597,7 @@ export default function App() {
 
   const importTemplate = useCallback(
     (tpl) => {
-      const copy = applyBrandLogoToTemplate(structuredClone(tpl), doc.logoKey)
+      const copy = applyBrandLogoToTemplate(deepClone(tpl), doc.logoKey)
       copy.id = uid('tpl')
       copy.builtin = false
       copy.draft = true
@@ -1632,7 +1632,7 @@ export default function App() {
         toast(`已切换到「${existing.name}」`)
         return
       }
-      const copy = applyBrandLogoToTemplate(structuredClone(sc), doc.logoKey)
+      const copy = applyBrandLogoToTemplate(deepClone(sc), doc.logoKey)
       copy.id = uid('tpl')
       copy.builtin = false
       copy.draft = true
@@ -1658,7 +1658,7 @@ export default function App() {
         toast(`已切换到企业模板「${existing.name}」`)
         return
       }
-      const copy = applyBrandLogoToTemplate(structuredClone(tpl), doc.logoKey)
+      const copy = applyBrandLogoToTemplate(deepClone(tpl), doc.logoKey)
       copy.id = uid('tpl')
       copy.builtin = false
       copy.draft = true

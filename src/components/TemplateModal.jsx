@@ -405,10 +405,14 @@ export default function TemplateModal({
 
   const handleUse = (item) => {
     if (item.trashed) return
-    if (item.source === 'scenario') onUseScenarioTemplate?.(item.template)
-    else if (item.source === 'enterprise') onUseEnterpriseTemplate?.(item.template)
-    else onSwitchTemplate?.(item.template.id)
-    onClose?.()
+    try {
+      if (item.source === 'scenario') onUseScenarioTemplate?.(item.template)
+      else if (item.source === 'enterprise') onUseEnterpriseTemplate?.(item.template)
+      else onSwitchTemplate?.(item.template.id)
+      onClose?.()
+    } catch (e) {
+      notify(`使用模板失败：${e?.message || '请重试'}`)
+    }
   }
 
   const notify = (msg) => {

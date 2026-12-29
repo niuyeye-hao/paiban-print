@@ -2430,7 +2430,9 @@ export default function App() {
               const nextProfile = {
                 ...p,
                 name: next.userName || p.name,
+                avatar: next.avatar || p.avatar,
                 company: next.tenantName || p.company,
+                tenantKey: next.tenantKey || p.tenantKey,
               }
               try {
                 localStorage.setItem(PROFILE_KEY, JSON.stringify(nextProfile))

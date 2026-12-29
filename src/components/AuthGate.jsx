@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react'
 import Icon from './Icon'
 import { DEFAULT_FEISHU_COMPANY, enrichFeishuProfile, getFeishuUserProfile, getTenantCompanyName, isFeishuEnv } from '../lib/feishu'
+import { getOAuthRedirectUri, startFeishuOAuth } from '../lib/authApi'
 import { APP_NAME } from '../lib/appInfo'
 
 function shortTenant(key) {
@@ -33,6 +34,7 @@ export default function AuthGate({ onAuthed, onSkip }) {
   })
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
+  const [oauthBusy, setOauthBusy] = useState(false)
   const [notice, setNotice] = useState('')
   const [savedTenant, setSavedTenant] = useState('')
 
@@ -88,21 +90,23 @@ export default function AuthGate({ onAuthed, onSkip }) {
     }
   }, [])
 
-  const authorize = () => {
+  const authorize = (override) => {
     if (busy) return
+    const src = override || profile
     setBusy(true)
     setNotice('正在校验飞书组织与安装状态…')
     setTimeout(() => {
       setBusy(false)
-      const company = resolveCompany(profile.tenantKey, profile.company) || '当前飞书组织'
-      const userName = profile.name || '飞书用户'
+      const company = resolveCompany(src.tenantKey, src.company) || '当前飞书组织'
+      const userName = src.name || '飞书用户'
       const auth = {
         loggedIn: true,
         plan: 'team',
-        tenantKey: profile.tenantKey || 'unknown-tenant',
+        tenantKey: src.tenantKey || 'unknown-tenant',
         tenantName: company,
         userName,
-        userId: profile.userId || '',
+        avatar: src.avatar || '',
+        userId: src.userId || '',
         loggedAt: Date.now(),
         demo: !isFeishuEnv(),
       }
@@ -112,9 +116,9 @@ export default function AuthGate({ onAuthed, onSkip }) {
           'paiban.profile.v1',
           JSON.stringify({
             name: userName,
-            avatar: profile.avatar || '',
+            avatar: src.avatar || '',
             company,
-            tenantKey: profile.tenantKey || '',
+            tenantKey: src.tenantKey || '',
           }),
         )
       } catch (e) {
@@ -122,6 +126,33 @@ export default function AuthGate({ onAuthed, onSkip }) {
       }
       onAuthed?.(auth)
     }, 480)
+  }
+
+  const loginWithFeishu = () => {
+    if (busy || oauthBusy || loading) return
+    setOauthBusy(true)
+    setNotice(`正在打开飞书授权窗口…如未弹出请允许弹窗（回调地址：${getOAuthRedirectUri() || '未获取'}）`)
+    startFeishuOAuth()
+      .then((res) => {
+        const next = {
+          ...profile,
+          name: res.name || profile.name,
+          avatar: res.avatar || profile.avatar,
+          company: res.company || profile.company,
+          tenantKey: res.tenantKey || profile.tenantKey,
+          userId: res.openId || profile.userId,
+          authorized: res.authorized !== false,
+          diag: '',
+        }
+        setProfile(next)
+        setOauthBusy(false)
+        setNotice('')
+        authorize(next)
+      })
+      .catch((err) => {
+        setOauthBusy(false)
+        setNotice(`飞书授权失败：${err?.message || err}`)
+      })
   }
 
   return (
@@ -177,17 +208,39 @@ export default function AuthGate({ onAuthed, onSkip }) {
             {notice && <div className="ag-notice">{notice}</div>}
 
             <div className="ag-actions">
-              <button
-                type="button"
-                className="btn btn-primary ag-auth-btn"
-                onClick={authorize}
-                disabled={busy || loading || profile.authorized === false}
-              >
-                {busy ? '登录中…' : loading ? '正在识别飞书用户…' : '授权并登录'}
-              </button>
+              {isFeishuEnv() ? (
+                <>
+                  <button
+                    type="button"
+                    className="btn btn-primary ag-auth-btn"
+                    onClick={loginWithFeishu}
+                    disabled={busy || oauthBusy || loading || profile.authorized === false}
+                  >
+                    {busy ? '登录中…' : oauthBusy ? '等待飞书授权…' : loading ? '正在识别飞书用户…' : '飞书授权登录'}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-block"
+                    style={{ marginTop: 8 }}
+                    onClick={() => authorize()}
+                    disabled={busy || oauthBusy || loading || profile.authorized === false}
+                  >
+                    暂不授权，直接登录
+                  </button>
+                </>
+              ) : (
+                <button
+                  type="button"
+                  className="btn btn-primary ag-auth-btn"
+                  onClick={() => authorize()}
+                  disabled={busy || loading || profile.authorized === false}
+                >
+                  {busy ? '登录中…' : loading ? '正在识别飞书用户…' : '授权并登录'}
+                </button>
+              )}
             </div>
             <div className="ag-foot">
-              <span>首次打开必须登录，登录后将显示您的组织与套餐信息，同一组织成员可直接使用</span>
+              <span>首次打开需登录；飞书授权登录后会自动显示您的姓名与头像</span>
             </div>
           </div>
         )}

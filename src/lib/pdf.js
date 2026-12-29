@@ -6,7 +6,7 @@ function parseMm(value, fallback) {
   return Number.isFinite(n) && n > 0 ? n : fallback
 }
 
-export function downloadBlob(blob, fileName = '排版打印.pdf') {
+export function downloadBlob(blob, fileName = '大族智慧排版.pdf') {
   const url = URL.createObjectURL(blob)
   const a = document.createElement('a')
   a.href = url

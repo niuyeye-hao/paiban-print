@@ -2212,7 +2212,7 @@ export default function App() {
         if (!recordId) continue
         try {
           const blob = await exportPagesToPdfBlob({ pageIndexes: [i] })
-          const safeName = (activeTemplate?.name || '排版打印').replace(/[\\/:*?"<>|]/g, '_')
+          const safeName = (activeTemplate?.name || '大族智慧排版').replace(/[\\/:*?"<>|]/g, '_')
           const fileName = `${safeName}-${String(recordLabel(rec, i)).replace(/[\\/:*?"<>|]/g, '_')}.pdf`
           await uploadFileToRecord({ recordId, fieldName, blob, fileName, createField })
           ok += 1
@@ -2510,7 +2510,7 @@ export default function App() {
               setPagePanelOpen(true)
               toast('可在右侧「页面设置 → 模板 → 历史版本」中查看和恢复版本')
             }}
-            onAddPlugin={() => toast('请在飞书多维表格中继续添加其他插件；当前已打开「排版打印」插件')}
+            onAddPlugin={() => toast('请在飞书多维表格中继续添加其他插件；当前已打开「大族智慧排版」插件')}
           />
         )}
 

@@ -97,29 +97,40 @@ function response(statusCode, payload) {
   }
 }
 
-async function fetchUserName(apiBase, token, userId) {
-  if (!userId) return { user: null, error: 'missing userId' }
-  const types = ['user_id', 'open_id', 'union_id']
-  let lastError = ''
-  for (const type of types) {
-    try {
-      const res = await requestJson(
-        `${apiBase}/open-apis/contact/v3/users/${encodeURIComponent(userId)}?user_id_type=${type}`,
-        { headers: { Authorization: `Bearer ${token}` } },
-      )
-      const data = res.data
-      if (res.status < 400 && data && data.code === 0 && data.data?.user) {
-        const u = data.data.user
-        const avatar =
-          u.avatar?.avatar_240 || u.avatar?.avatar_72 || u.avatar?.avatar_origin || u.avatar?.avatar_thumb || ''
-        return { user: { name: u.name || '', avatar }, error: '' }
+async function fetchUserName(apiBase, token, ids) {
+  const values = []
+  ;(ids || []).forEach((v) => {
+    const s = String(v || '').trim()
+    if (s && !values.includes(s)) values.push(s)
+  })
+  if (!values.length) return { user: null, error: 'missing userId' }
+  const errors = []
+  for (const value of values) {
+    const types = value.startsWith('ou_')
+      ? ['open_id', 'union_id', 'user_id']
+      : value.startsWith('on_')
+        ? ['union_id', 'open_id', 'user_id']
+        : ['user_id', 'open_id', 'union_id']
+    for (const type of types) {
+      try {
+        const res = await requestJson(
+          `${apiBase}/open-apis/contact/v3/users/${encodeURIComponent(value)}?user_id_type=${type}`,
+          { headers: { Authorization: `Bearer ${token}` } },
+        )
+        const data = res.data
+        if (res.status < 400 && data && data.code === 0 && data.data?.user) {
+          const u = data.data.user
+          const avatar =
+            u.avatar?.avatar_240 || u.avatar?.avatar_72 || u.avatar?.avatar_origin || u.avatar?.avatar_thumb || ''
+          return { user: { name: u.name || '', avatar }, error: '' }
+        }
+        errors.push(`${type}:${data?.code ?? res.status}:${data?.msg || ''}`)
+      } catch (e) {
+        errors.push(`${type}:${e?.message || 'request failed'}`)
       }
-      lastError = `${type}: HTTP ${res.status} code=${data?.code} msg=${data?.msg || ''}`
-    } catch (e) {
-      lastError = `${type}: ${e?.message || 'request failed'}`
     }
   }
-  return { user: null, error: lastError }
+  return { user: null, error: errors.slice(0, 6).join(' | ') }
 }
 
 exports.main = async (event) => {
@@ -155,7 +166,7 @@ exports.main = async (event) => {
     } catch (e) {
       tenantError = e?.message || 'request failed'
     }
-    const userRes = await fetchUserName(apiBase, token, userId)
+    const userRes = await fetchUserName(apiBase, token, [body.openId, userId, body.baseUserId])
     const user = userRes.user
     const allowedRaw = `${process.env.FEISHU_ALLOWED_TENANTS || ''},${DEFAULT_ALLOWED_TENANTS}`
     const allowed = [...new Set(allowedRaw

@@ -332,7 +332,7 @@ export async function loadFeishuTable() {
     // 整体兜底超时，保证界面不会一直停留在「加载中」
     return await withTimeout(loadFeishuTableInner(), 18000, 'load-timeout')
   } catch (e) {
-    console.warn('[排版打印] 读取飞书多维表格失败：', e?.message || e)
+    console.warn('[大族智慧排版] 读取飞书多维表格失败：', e?.message || e)
     const timedOut = e?.message === 'load-timeout' || e?.message === 'sdk-timeout'
     return { ok: false, error: timedOut ? '连接飞书数据超时，请重试' : e?.message || '读取飞书多维表格失败' }
   }
@@ -466,32 +466,37 @@ export async function getFeishuUserProfile() {
     const bitable = await getBitable()
     const bridge = bitable?.bridge
     if (!bridge) return null
-    const out = { userId: '', tenantKey: '', name: '', avatar: '', company: '' }
-    try {
-      const uidFn = bridge.getUserId || bridge.getBaseUserId
-      if (typeof uidFn === 'function') {
-        out.userId = (await withTimeout(uidFn.call(bridge), 3000, 'uid-timeout')) || ''
+    const out = { userId: '', baseUserId: '', tenantKey: '', name: '', avatar: '', company: '', diagErrors: [] }
+    const callBridge = async (label, fn) => {
+      if (typeof fn !== 'function') {
+        out.diagErrors.push(`${label}:无方法`)
+        return ''
       }
-    } catch (e) {
-      // ignore
-    }
-    try {
-      if (typeof bridge.getTenantKey === 'function') {
-        out.tenantKey = (await withTimeout(bridge.getTenantKey(), 1500, 'tid-timeout')) || ''
+      try {
+        return (await withTimeout(fn.call(bridge), 3000, label)) || ''
+      } catch (e) {
+        out.diagErrors.push(`${label}:${e?.message || '失败'}`)
+        return ''
       }
-    } catch (e) {
-      // ignore
     }
-    if (!out.tenantKey && typeof window !== 'undefined') {
+    out.userId = await callBridge('uid', bridge.getUserId)
+    out.baseUserId = await callBridge('buid', bridge.getBaseUserId)
+    if (!out.userId && out.baseUserId) out.userId = out.baseUserId
+    out.tenantKey = await callBridge('tid', bridge.getTenantKey)
+    if (typeof window !== 'undefined') {
       try {
         const hash = window.location.hash || ''
         const hashQuery = hash.includes('?') ? hash.slice(hash.indexOf('?')) : ''
         const sp = new URLSearchParams(`${window.location.search || ''}${hashQuery ? `&${hashQuery.slice(1)}` : ''}`)
-        out.tenantKey = sp.get('tenant_key') || sp.get('tenantKey') || sp.get('tenantId') || ''
+        out.tenantKey = out.tenantKey || sp.get('tenant_key') || sp.get('tenantKey') || sp.get('tenantId') || ''
+        out.userId = out.userId || sp.get('user_id') || sp.get('open_id') || sp.get('userId') || ''
       } catch (e) {
         // ignore
       }
     }
+    out.diag = `uid=${out.userId ? out.userId.slice(0, 12) : '空'} tid=${out.tenantKey ? '有' : '空'}${
+      out.diagErrors.length ? ` err=${out.diagErrors.join(',')}` : ''
+    }`
     for (const fnName of ['getUserInfo', 'getUserProfile', 'getCurrentUser']) {
       if (typeof bridge[fnName] !== 'function') continue
       try {
@@ -534,9 +539,17 @@ export async function enrichFeishuProfile(base) {
   if (!profile.tenantKey && !profile.userId) return profile
   const remote = await fetchFeishuIdentity({
     userId: profile.userId || '',
+    openId: String(profile.userId || '').startsWith('ou_') ? profile.userId : '',
+    baseUserId: profile.baseUserId || '',
     tenantKey: profile.tenantKey || '',
   })
-  if (!remote) return profile
+  const cloudDiag = !remote
+    ? 'api=无返回'
+    : remote.userName
+      ? ''
+      : `api=${remote.debug?.user || remote.error || '无姓名'}`
+  const diag = [profile.diag, cloudDiag].filter(Boolean).join(' / ')
+  if (!remote) return { ...profile, diag }
   const mapped = getTenantCompanyName(remote.tenantKey || profile.tenantKey)
   return {
     ...profile,
@@ -546,6 +559,7 @@ export async function enrichFeishuProfile(base) {
     tenantKey: remote.tenantKey || profile.tenantKey,
     authorized: remote.authorized !== false,
     remoteVerified: true,
+    diag,
   }
 }
 
@@ -559,7 +573,7 @@ export async function uploadFileToRecord({
   fieldName = '',
   fieldId = '',
   blob,
-  fileName = '排版打印.pdf',
+  fileName = '大族智慧排版.pdf',
   createField = false,
 }) {
   if (!isFeishuEnv()) throw new Error('仅在飞书多维表格插件内支持写入附件')

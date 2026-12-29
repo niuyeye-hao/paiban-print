@@ -6,6 +6,7 @@ import { getTemplateDataset } from '../lib/exampleData'
 import { applyBrandLogoToTemplate } from '../data/brand'
 import { fetchTeamTemplates, publishTeamTemplate, removeTeamTemplate } from '../lib/teamTemplatesApi'
 import { convertPdfFileToTemplate } from '../lib/pdfToTemplate'
+import { APP_NAME, APP_VERSION } from '../lib/appInfo'
 
 const PX_PER_MM = 96 / 25.4
 
@@ -657,8 +658,8 @@ export default function TemplateModal({
               <Icon name="page" size={16} />
             </span>
             <div>
-              <div className="tm-side-title">排版打印</div>
-              <div className="tm-side-sub">DocuGenius 复刻版 · 1229b</div>
+              <div className="tm-side-title">{APP_NAME}</div>
+              <div className="tm-side-sub">{APP_VERSION}</div>
             </div>
           </div>
           <button

@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react'
 import Icon from './Icon'
 import { recordLabel } from '../lib/utils'
+import { APP_NAME, APP_VERSION } from '../lib/appInfo'
 
 export default function TopBar({
   template,
@@ -76,8 +77,8 @@ export default function TopBar({
           <Icon name="page" size={17} />
         </div>
         <div className="brand-text">
-          <span className="brand-name">大族智排</span>
-          <span className="brand-badge">多维表格插件复刻版</span>
+          <span className="brand-name">{APP_NAME}</span>
+          <span className="brand-badge">{APP_VERSION}</span>
         </div>
         <span
           className={`source-pill ${source === 'feishu' ? 'live' : ''} ${source === 'error' ? 'error' : ''}`}

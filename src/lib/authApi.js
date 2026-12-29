@@ -59,16 +59,21 @@ export function setAuthApiUrl(url) {
 export async function fetchFeishuIdentity(payload = {}) {
   const urls = getAuthApiCandidates()
   for (const url of urls) {
+    const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null
+    const timer = ctrl ? setTimeout(() => ctrl.abort(), 8000) : null
     try {
       const res = await fetch(url, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
+        signal: ctrl ? ctrl.signal : undefined,
       })
+      if (timer) clearTimeout(timer)
       if (!res.ok) continue
       const data = await res.json().catch(() => null)
       if (data && data.ok) return data
     } catch (e) {
+      if (timer) clearTimeout(timer)
       // 尝试下一个候选地址
     }
   }

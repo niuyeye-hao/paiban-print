@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react'
 import Icon from './Icon'
 import { DEFAULT_FEISHU_COMPANY, enrichFeishuProfile, getFeishuUserProfile, getTenantCompanyName, isFeishuEnv } from '../lib/feishu'
+import { APP_NAME } from '../lib/appInfo'
 
 function shortTenant(key) {
   const s = String(key || '')
@@ -18,7 +19,7 @@ function resolveCompany(tenantKey, fallback) {
 export default function AuthGate({ onAuthed, onSkip }) {
   const [step] = useState('authorize')
   const [profile, setProfile] = useState(() => {
-    const next = { name: '飞书用户', avatar: '', company: '', tenantKey: '', userId: '' }
+    const next = { name: '飞书用户', avatar: '', company: '', tenantKey: '', userId: '', diag: '' }
     try {
       const saved = JSON.parse(localStorage.getItem('paiban.profile.v1') || 'null')
       if (saved?.name) next.name = saved.name
@@ -75,6 +76,7 @@ export default function AuthGate({ onAuthed, onSkip }) {
           userId: info.userId || p.userId,
           authorized: info.authorized,
           remoteVerified: info.remoteVerified,
+          diag: info.diag || p.diag,
         }))
       })
       .catch(() => {})
@@ -124,13 +126,13 @@ export default function AuthGate({ onAuthed, onSkip }) {
 
   return (
     <div className="ag-mask">
-      <div className="ag-card" role="dialog" aria-modal="true" aria-label="登录排版打印">
+      <div className="ag-card" role="dialog" aria-modal="true" aria-label={`登录${APP_NAME}`}>
         <div className="ag-brand">
           <span className="ag-logo">
             <Icon name="page" size={22} />
           </span>
           <div>
-            <div className="ag-title">排版打印</div>
+            <div className="ag-title">{APP_NAME}</div>
           </div>
           <span className="ag-plan">团队版</span>
         </div>
@@ -156,6 +158,9 @@ export default function AuthGate({ onAuthed, onSkip }) {
                   {!loading && profile.name && profile.name !== '飞书用户' && (
                     <div className="ag-org-meta">{profile.name}</div>
                   )}
+                  {!loading && (!profile.name || profile.name === '飞书用户') && profile.diag && (
+                    <div className="ag-org-meta" style={{ wordBreak: 'break-all' }}>{profile.diag}</div>
+                  )}
                 </div>
                 <span className={`ag-org-ok ${diffTenant ? 'ag-org-diff' : ''}`}>
                   <Icon name={diffTenant ? 'close' : 'check'} size={12} />
@@ -166,7 +171,7 @@ export default function AuthGate({ onAuthed, onSkip }) {
 
             {profile.authorized === false && (
               <div className="ag-notice ag-denied">
-                你没有「排版打印」的使用权限。当前账号：{profile.name}（{profile.company || '未知企业'}），请联系管理员开通后重试。
+                你没有「{APP_NAME}」的使用权限。当前账号：{profile.name}（{profile.company || '未知企业'}），请联系管理员开通后重试。
               </div>
             )}
             {notice && <div className="ag-notice">{notice}</div>}

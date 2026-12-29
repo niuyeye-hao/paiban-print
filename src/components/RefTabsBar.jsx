@@ -1,5 +1,6 @@
 import React from 'react'
 import Icon from './Icon'
+import { APP_NAME } from '../lib/appInfo'
 
 export default function RefTabsBar({ title, onDetail, onHistory, onAddPlugin }) {
   return (
@@ -7,7 +8,7 @@ export default function RefTabsBar({ title, onDetail, onHistory, onAddPlugin }) 
       <div className="rtb-left">
         <Icon name="table" size={15} className="rtb-doc-icon" />
         <span className="rtb-record" title={title || ''}>
-          {title || '排版打印'}
+          {title || APP_NAME}
         </span>
         <nav className="rtb-tabs">
           <button type="button" onClick={onDetail}>
@@ -17,7 +18,7 @@ export default function RefTabsBar({ title, onDetail, onHistory, onAddPlugin }) 
             历史
           </button>
           <button type="button" className="active">
-            排版打印
+            {APP_NAME}
           </button>
         </nav>
       </div>

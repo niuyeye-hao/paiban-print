@@ -658,7 +658,7 @@ export default function TemplateModal({
             </span>
             <div>
               <div className="tm-side-title">排版打印</div>
-              <div className="tm-side-sub">DocuGenius 复刻版</div>
+              <div className="tm-side-sub">DocuGenius 复刻版 · 1229</div>
             </div>
           </div>
           <button

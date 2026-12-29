@@ -1,8 +1,13 @@
-import React, { useEffect, useRef } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import Icon from './Icon'
 
 export default function UserModal({ profile, onChangeProfile, usage, counts, onClose, onLogout, onToast }) {
   const fileRef = useRef(null)
+  const [nameDraft, setNameDraft] = useState(() => profile?.name || '')
+
+  useEffect(() => {
+    setNameDraft(profile?.name || '')
+  }, [profile?.name])
 
   useEffect(() => {
     const onKey = (e) => {
@@ -11,6 +16,17 @@ export default function UserModal({ profile, onChangeProfile, usage, counts, onC
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [onClose])
+
+  const saveName = () => {
+    const next = nameDraft.trim()
+    if (!next) {
+      onToast?.('请输入姓名')
+      return
+    }
+    if (next === profile?.name) return
+    onChangeProfile?.({ name: next })
+    onToast?.('姓名已更新')
+  }
 
   const handleAvatar = (e) => {
     const file = e.target.files?.[0]
@@ -79,7 +95,21 @@ export default function UserModal({ profile, onChangeProfile, usage, counts, onC
             />
             <div className="user-profile-main">
               <div className="user-name-row">
-                <span className="user-name-text">{displayName}</span>
+                <input
+                  className="user-name-input"
+                  type="text"
+                  maxLength={20}
+                  value={nameDraft}
+                  placeholder="请输入姓名"
+                  onChange={(e) => setNameDraft(e.target.value)}
+                  onBlur={saveName}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.currentTarget.blur()
+                    }
+                  }}
+                  title="修改姓名"
+                />
               </div>
               <div className="user-tenant-text">我的租户：{profile?.company || '本企业'}</div>
             </div>

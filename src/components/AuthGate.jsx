@@ -153,6 +153,9 @@ export default function AuthGate({ onAuthed, onSkip }) {
                           ? `飞书组织 · ${shortTenant(profile.tenantKey)}`
                           : '当前飞书组织'}
                   </div>
+                  {!loading && profile.name && profile.name !== '飞书用户' && (
+                    <div className="ag-org-meta">{profile.name}</div>
+                  )}
                 </div>
                 <span className={`ag-org-ok ${diffTenant ? 'ag-org-diff' : ''}`}>
                   <Icon name={diffTenant ? 'close' : 'check'} size={12} />

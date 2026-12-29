@@ -468,9 +468,9 @@ export async function getFeishuUserProfile() {
     if (!bridge) return null
     const out = { userId: '', tenantKey: '', name: '', avatar: '', company: '' }
     try {
-      const uidFn = bridge.getBaseUserId || bridge.getUserId
+      const uidFn = bridge.getUserId || bridge.getBaseUserId
       if (typeof uidFn === 'function') {
-        out.userId = (await withTimeout(uidFn.call(bridge), 1500, 'uid-timeout')) || ''
+        out.userId = (await withTimeout(uidFn.call(bridge), 3000, 'uid-timeout')) || ''
       }
     } catch (e) {
       // ignore

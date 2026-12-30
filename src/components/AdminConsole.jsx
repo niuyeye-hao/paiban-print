@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react'
 import Icon from './Icon'
+import StatsCharts from './StatsCharts'
 import { addTeamAdmin, fetchAdminList, fetchUsageStats, removeTeamAdmin } from '../lib/teamTemplatesApi'
 
 export default function AdminConsole({ profile, tenantKey, onClose, onToast }) {
@@ -149,6 +150,8 @@ export default function AdminConsole({ profile, tenantKey, onClose, onToast }) {
                         <span>待审核模板</span>
                       </div>
                     </div>
+                    <StatsCharts stats={stats} />
+                    <div className="tm-stats-table-title">近 7 天使用明细</div>
                     <table className="tm-stats-table">
                       <thead>
                         <tr>

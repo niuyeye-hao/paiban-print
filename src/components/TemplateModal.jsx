@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Icon from './Icon'
+import StatsCharts from './StatsCharts'
 import { Sheet } from './PrintSheet'
 import { SCENARIO_CATEGORIES } from '../lib/scenarioTemplates'
 import { getTemplateDataset } from '../lib/exampleData'
@@ -1364,6 +1365,7 @@ export default function TemplateModal({
                     <span>待审核模板</span>
                   </div>
                 </div>
+                <StatsCharts stats={stats} />
                 <div className="tm-stats-table-title">近 7 天使用频率</div>
                 <table className="tm-stats-table">
                   <thead>

@@ -51,7 +51,7 @@ import { createZipBlob } from './lib/zip.js'
 import { fetchSignedPdfBlob, publishAutomationTemplate } from './lib/signApi.js'
 
 const STORAGE_KEY = 'paiban.print.templates.v1'
-const STORAGE_VERSION = 6
+const STORAGE_VERSION = 7
 const PROFILE_KEY = 'paiban.profile.v1'
 const USAGE_KEY = 'paiban.usage.v1'
 const AUTH_KEY = 'paiban.auth.v1'
@@ -321,9 +321,9 @@ function migrateStoredTemplates(parsed) {
   const freshScenarios = new Map(
     SCENARIO_CATEGORIES.flatMap((c) => c.templates).map((t) => [t.id, t]),
   )
-  // 清理历史上自动加入但从未点击「保存模板」的草稿模板
+  // 只保留内置模板与明确点击过「保存模板」的模板，清理历史上自动加入的模板
   const savedTemplates = parsed.templates.filter(
-    (t) => (t?.builtin && builtinById.has(t.id)) || t?.draft === false,
+    (t) => (t?.builtin && builtinById.has(t.id)) || t?.saved === true,
   )
   const sourceTemplates = savedTemplates.length ? savedTemplates : freshBuiltins
   const templates = sourceTemplates.map((t) => {
@@ -340,6 +340,7 @@ function migrateStoredTemplates(parsed) {
         builtin: false,
         scenarioId: t.scenarioId,
         draft: t.draft !== undefined ? t.draft : true,
+        saved: t.saved === true,
       }
     }
     return {
@@ -1595,6 +1596,7 @@ export default function App() {
       tpl.page = { ...tpl.page, width: tpl.page.height, height: tpl.page.width }
     }
     tpl.orientation = options.orientation || (tpl.page.width > tpl.page.height ? 'landscape' : 'portrait')
+    tpl.saved = false
     history.update((d) => ({ ...d, templates: [...d.templates, tpl], activeId: tpl.id }))
     setSelectedElementId(null)
     setLeftTab('data')
@@ -1613,6 +1615,7 @@ export default function App() {
       copy.builtin = false
       copy.draft = true
       copy.trashed = false
+      copy.saved = false
       delete copy.scenarioId
       copy.name = `${src.name} 副本`
       history.update((d) => {
@@ -1720,6 +1723,7 @@ export default function App() {
       copy.id = uid('tpl')
       copy.builtin = false
       copy.draft = true
+      copy.saved = false
       copy.trashed = false
       copy.locked = false
       delete copy.scenarioId
@@ -1755,6 +1759,7 @@ export default function App() {
       copy.id = uid('tpl')
       copy.builtin = false
       copy.draft = true
+      copy.saved = false
       copy.scenarioId = sc.id
       copy.dataset = copy.dataset || 'inventory'
       history.update((d) => ({ ...d, templates: [...d.templates, copy], activeId: copy.id }))
@@ -1781,6 +1786,7 @@ export default function App() {
       copy.id = uid('tpl')
       copy.builtin = false
       copy.draft = true
+      copy.saved = false
       copy.teamTemplateId = tpl.id || ''
       delete copy.scenarioId
       copy.dataset = copy.dataset || 'inventory'
@@ -1854,6 +1860,7 @@ export default function App() {
       )
     }
     tpl.elements = els
+    tpl.saved = false
     history.update((d) => ({ ...d, templates: [...d.templates, tpl], activeId: tpl.id }))
     setSelectedElementId(null)
     toast(`已按当前表字段生成「${tpl.name}」`)
@@ -1901,6 +1908,7 @@ export default function App() {
         },
       }),
     ]
+    tpl.saved = false
     history.update((d) => ({ ...d, templates: [...d.templates, tpl], activeId: tpl.id }))
     setSelectedElementId(null)
     toast(`已生成视图汇总模板「${tpl.name}」`)
@@ -1928,6 +1936,7 @@ export default function App() {
     adapted.id = uid('tpl')
     adapted.builtin = false
     adapted.draft = true
+    adapted.saved = false
     delete adapted.scenarioId
     history.update((d) => ({
       ...d,
@@ -2041,6 +2050,7 @@ export default function App() {
             ? {
                 ...t,
                 draft: false,
+                saved: true,
                 version: bumpTemplateVersion(t.version),
                 updatedAt: Date.now(),
                 history: [makeVersionSnapshot(t), ...(t.history || [])].slice(0, 8),

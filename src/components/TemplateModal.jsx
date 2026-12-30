@@ -370,9 +370,9 @@ export default function TemplateModal({
 
   const myItems = useMemo(
     () =>
-      // 未点击「保存模板」的草稿不进入模板库列表
+      // 只有内置模板和明确点击过「保存模板」的模板才进入模板库
       (templates || [])
-        .filter((t) => t.builtin || !t.draft)
+        .filter((t) => t.builtin || t.saved === true)
         .map((t) => {
           const ds = getTemplateDataset(t)
           return {

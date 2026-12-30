@@ -116,7 +116,7 @@ export default function SidebarView({
           </div>
         </div>
 
-        <div className="sb-card sb-tpl-card">
+        <div className="sb-card sb-tpl-card" data-tour="tpl-card">
           <span className="sb-tpl-icon">
             <Icon name="page" size={16} />
           </span>
@@ -390,7 +390,7 @@ export default function SidebarView({
             <button className="btn btn-primary sb-main-btn" data-tour="print" onClick={onPrint}>
               打印
             </button>
-            <button className="btn sb-main-btn" onClick={onDownload} disabled={pdfBusy}>
+            <button className="btn sb-main-btn" data-tour="download" onClick={onDownload} disabled={pdfBusy}>
               {pdfBusy ? '生成中…' : '下载 PDF'}
             </button>
             <div className="sb-more-wrap">

@@ -141,6 +141,16 @@ export default function SidebarView({
               <Icon name="edit" size={12} />
               编辑模板
             </button>
+            {onOpenDrawer && (
+              <button
+                className="sb-mini-btn"
+                onClick={onOpenDrawer}
+                title="打开左侧数据、组件与模块面板"
+              >
+                <Icon name="database" size={12} />
+                数据组件
+              </button>
+            )}
             {onAdaptTemplate && (
               <button
                 className="sb-mini-btn sb-adapt-btn"

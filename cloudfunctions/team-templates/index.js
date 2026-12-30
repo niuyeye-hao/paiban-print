@@ -1,8 +1,11 @@
 const COLLECTION = 'paiban_team_templates'
+const CATEGORY_COLLECTION = 'paiban_team_categories'
 const DEFAULT_ALLOWED_TENANTS = '7615428792421223377,1acaf8ea56839c8d'
+const DEFAULT_ADMIN_KEY = 'dazu-admin'
 const MAX_PAYLOAD_BYTES = 5 * 1024 * 1024
 
 let cachedCloud = null
+const readyCollections = new Set()
 
 function getCloud() {
   if (cachedCloud) return cachedCloud
@@ -71,17 +74,25 @@ function allowedTenants() {
   return [...new Set(raw.split(',').map((s) => s.trim()).filter(Boolean))]
 }
 
-let collectionReady = false
-async function ensureCollection(db) {
-  if (collectionReady) return ''
+function isAdmin(key) {
+  const expected = String(process.env.TEAM_TEMPLATE_ADMIN_KEY || DEFAULT_ADMIN_KEY).trim()
+  return !!expected && String(key || '').trim() === expected
+}
+
+function normalizeCategory(value) {
+  return String(value || '').trim().replace(/\s+/g, ' ').slice(0, 30)
+}
+
+async function ensureCollection(db, name) {
+  if (readyCollections.has(name)) return ''
   try {
-    await db.createCollection(COLLECTION)
-    collectionReady = true
+    await db.createCollection(name)
+    readyCollections.add(name)
     return ''
   } catch (e) {
     const msg = e?.message || String(e || '')
     if (/exist/i.test(msg)) {
-      collectionReady = true
+      readyCollections.add(name)
       return ''
     }
     return msg
@@ -124,13 +135,25 @@ exports.main = async (event) => {
     }
     const { app, isWx } = getCloud()
     const db = app.database()
-    createErr = await ensureCollection(db)
+    createErr = (await ensureCollection(db, COLLECTION)) || (await ensureCollection(db, CATEGORY_COLLECTION))
     const col = db.collection(COLLECTION)
+    const catCol = db.collection(CATEGORY_COLLECTION)
     const wrap = (obj) => (isWx ? { data: obj } : obj)
 
     if (action === 'list') {
-      const res = await col.where({ tenantKey }).orderBy('updatedAt', 'desc').limit(100).get()
-      const templates = (res.data || [])
+      const res = await col.where({ tenantKey }).orderBy('updatedAt', 'desc').limit(200).get()
+      const docs = res.data || []
+      const categoriesSet = new Set()
+      try {
+        const catRes = await catCol.where({ tenantKey }).limit(200).get()
+        ;(catRes.data || []).forEach((doc) => {
+          const c = normalizeCategory(doc.name)
+          if (c) categoriesSet.add(c)
+        })
+      } catch (e) {
+        // 分类集合读取失败时，仍按模板中的分类返回
+      }
+      const mapped = docs
         .map((doc) => {
           let template = null
           try {
@@ -139,16 +162,30 @@ exports.main = async (event) => {
             template = null
           }
           if (!template || !Array.isArray(template.elements)) return null
+          const category = normalizeCategory(doc.category) || '未分类'
+          categoriesSet.add(category)
           return {
             id: doc.templateId,
             name: doc.name || template.name || '企业模板',
+            category,
             template,
             updatedAt: doc.updatedAt || 0,
             updatedBy: doc.updatedBy || '',
+            status: doc.status || 'approved',
+            rejectReason: doc.rejectReason || '',
           }
         })
         .filter(Boolean)
-      return response(200, { ok: true, templates })
+      const admin = isAdmin(body.adminKey)
+      const templates = mapped.filter((item) => item.status === 'approved')
+      const pending = admin ? mapped.filter((item) => item.status === 'pending') : []
+      return response(200, {
+        ok: true,
+        templates,
+        pending,
+        categories: [...categoriesSet].filter(Boolean),
+        admin,
+      })
     }
 
     if (action === 'save') {
@@ -156,31 +193,76 @@ exports.main = async (event) => {
       if (!template || !template.page || !Array.isArray(template.elements)) {
         return response(200, { ok: false, error: '模板数据格式不正确' })
       }
+      const category = normalizeCategory(body.category)
+      if (!category) {
+        return response(200, { ok: false, error: '请选择已有分类或新建分类' })
+      }
       const payload = JSON.stringify(template)
       if (Buffer.byteLength(payload, 'utf8') > MAX_PAYLOAD_BYTES) {
         return response(200, { ok: false, error: '模板内容过大（超过 5MB），请精简图片后重试' })
       }
       const templateId = String(body.id || template.id || '').trim() || `tpl_${Date.now()}`
       const name = String(body.name || template.name || '未命名模板').trim()
-      const updatedBy = String(body.operator || '').trim()
+      const updatedBy = String(body.operator || '').trim() || '企业用户'
+      const admin = isAdmin(body.adminKey)
+      const status = admin ? 'approved' : 'pending'
       const now = Date.now()
       const existing = await col.where({ tenantKey, templateId }).limit(1).get()
+      const docPatch = {
+        name,
+        payload,
+        category,
+        updatedBy,
+        status,
+        updatedAt: now,
+        rejectReason: '',
+      }
+      if (status === 'approved') {
+        docPatch.approvedAt = now
+        docPatch.reviewedAt = now
+      }
       if (existing.data && existing.data.length) {
-        await col.doc(existing.data[0]._id).update(wrap({ name, payload, updatedBy, updatedAt: now }))
+        await col.doc(existing.data[0]._id).update(wrap(docPatch))
       } else {
         await col.add(
           wrap({
             tenantKey,
             templateId,
-            name,
-            payload,
-            updatedBy,
+            ...docPatch,
             createdAt: now,
-            updatedAt: now,
           }),
         )
       }
-      return response(200, { ok: true, id: templateId })
+      try {
+        const existingCat = await catCol.where({ tenantKey, name: category }).limit(1).get()
+        if (!existingCat.data || !existingCat.data.length) {
+          await catCol.add(wrap({ tenantKey, name: category, createdAt: now }))
+        }
+      } catch (e) {
+        // 分类集合不影响模板保存，模板文档中已保存 category 字段
+      }
+      return response(200, { ok: true, id: templateId, category, status })
+    }
+
+    if (action === 'review') {
+      if (!isAdmin(body.adminKey)) return response(200, { ok: false, error: '管理员口令不正确' })
+      const templateId = String(body.id || '').trim()
+      if (!templateId) return response(200, { ok: false, error: '缺少待审核模板 id' })
+      const decision = body.decision === 'approve' ? 'approve' : body.decision === 'reject' ? 'reject' : ''
+      if (!decision) return response(200, { ok: false, error: '审核结果不正确' })
+      const existing = await col.where({ tenantKey, templateId }).limit(1).get()
+      if (!existing.data || !existing.data.length) return response(200, { ok: false, error: '待审核模板不存在' })
+      const now = Date.now()
+      const status = decision === 'approve' ? 'approved' : 'rejected'
+      const patch = {
+        status,
+        reviewedAt: now,
+        updatedAt: now,
+        rejectReason: decision === 'reject' ? String(body.reason || '').trim().slice(0, 200) : '',
+      }
+      if (decision === 'approve') patch.approvedAt = now
+      await col.doc(existing.data[0]._id).update(wrap(patch))
+      return response(200, { ok: true, id: templateId, status })
     }
 
     if (action === 'delete') {
@@ -196,7 +278,7 @@ exports.main = async (event) => {
     if (/not\s*found|not\s*exist|NotFound|RESOURCE_NOT_FOUND|COLLECTION_NOT_EXIST/i.test(msg)) {
       return response(200, {
         ok: false,
-        error: `${msg}（请确认 CloudBase 已开通「文档型数据库」并存在集合 ${COLLECTION}${
+        error: `${msg}（请确认 CloudBase 已开通「文档型数据库」并存在集合 ${COLLECTION} / ${CATEGORY_COLLECTION}${
           typeof createErr === 'string' && createErr ? `；自动建集合失败：${createErr}` : ''
         }）`,
       })

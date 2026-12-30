@@ -1,7 +1,6 @@
 import React from 'react'
 import Icon from './Icon'
-
-const PLUGIN_VERSION = '1.0.0'
+import { APP_VERSION } from '../lib/appInfo'
 
 export default function TemplateRail({
   templates,
@@ -75,10 +74,10 @@ export default function TemplateRail({
         </button>
       </div>
       <div className="tpl-rail-spacer" />
-      <div className="tpl-rail-ver" title="插件版本">v{PLUGIN_VERSION}</div>
+      <div className="tpl-rail-ver" title="插件版本">{APP_VERSION}</div>
       <div className="tpl-rail-team">
         <div className="tpl-team-main">
-          <div className="tpl-team-title">团队版</div>
+          <div className="tpl-team-title">尊享版</div>
           <div className="tpl-team-sub">
             {activeTemplate?.draft ? '草稿' : '已保存'}
           </div>

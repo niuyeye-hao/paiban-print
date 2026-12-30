@@ -225,13 +225,11 @@ export default function TopBar({
             title="个人中心 · 使用统计"
           >
             {profile?.avatar ? (
-              <img className="tb-user-avatar" src={profile.avatar} alt={profile?.name || '用户'} />
+              <img className="tb-user-avatar" src={profile.avatar} alt="企业用户" />
             ) : (
-              <span className="tb-user-avatar tb-user-avatar-fallback">
-                {(profile?.name || '企业用户').trim().slice(0, 1)}
-              </span>
+              <span className="tb-user-avatar tb-user-avatar-fallback">企</span>
             )}
-            <span className="tb-user-name">{profile?.name || '企业用户'}</span>
+            <span className="tb-user-name">企业用户</span>
           </button>
         )}
         {isNarrow && mode === 'design' && (

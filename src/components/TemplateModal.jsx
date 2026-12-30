@@ -4,7 +4,7 @@ import { Sheet } from './PrintSheet'
 import { SCENARIO_CATEGORIES } from '../lib/scenarioTemplates'
 import { getTemplateDataset } from '../lib/exampleData'
 import { applyBrandLogoToTemplate } from '../data/brand'
-import { fetchTeamTemplates, publishTeamTemplate, removeTeamTemplate } from '../lib/teamTemplatesApi'
+import { fetchTeamTemplates, publishTeamTemplate, removeTeamTemplate, reviewTeamTemplate } from '../lib/teamTemplatesApi'
 import { convertPdfFileToTemplate } from '../lib/pdfToTemplate'
 import { APP_NAME, APP_VERSION } from '../lib/appInfo'
 
@@ -152,6 +152,9 @@ function TemplateCard({
         {modeKey !== 'standard' && (
           <span className="tm-mode-tag">{MODE_LABEL[modeKey] || ''}</span>
         )}
+        {item.source === 'enterprise' && item.teamCategory && (
+          <span className="tm-cat-tag">{item.teamCategory}</span>
+        )}
       </div>
       <div className="tm-card-foot">
         {template.version && <span className="tm-card-cat">v{template.version}</span>}
@@ -217,8 +220,25 @@ export default function TemplateModal({
   const [wizardOpen, setWizardOpen] = useState(false)
   const [notice, setNotice] = useState('')
   const [teamRows, setTeamRows] = useState([])
+  const [teamCategories, setTeamCategories] = useState([])
+  const [pendingTeam, setPendingTeam] = useState([])
+  const [enterpriseCat, setEnterpriseCat] = useState('all')
   const [teamStatus, setTeamStatus] = useState('idle')
   const [teamError, setTeamError] = useState('')
+  const [publishTarget, setPublishTarget] = useState(null)
+  const [publishCategory, setPublishCategory] = useState('')
+  const [publishNewCategory, setPublishNewCategory] = useState('')
+  const [publishBusy, setPublishBusy] = useState(false)
+  const [adminOpen, setAdminOpen] = useState(false)
+  const [adminInput, setAdminInput] = useState('')
+  const [adminUnlocked, setAdminUnlocked] = useState(false)
+  const [adminKey, setAdminKey] = useState(() => {
+    try {
+      return localStorage.getItem('paiban.team.adminKey.v1') || ''
+    } catch (e) {
+      return ''
+    }
+  })
   const [form, setForm] = useState({
     name: '未命名排版',
     templateType: 'online',
@@ -244,49 +264,65 @@ export default function TemplateModal({
     return ''
   }, [profile])
 
-  const loadTeamTemplates = useCallback(async () => {
+  const loadTeamTemplates = useCallback(async (key = adminKey) => {
     if (!tenantKey) {
       setTeamStatus('error')
       setTeamError('未获取到当前租户信息')
-      return
+      return null
     }
     setTeamStatus('loading')
     setTeamError('')
     try {
-      const res = await fetchTeamTemplates(tenantKey)
-      const rows = (res.templates || [])
-        .map((row) => {
-          if (!row?.template || !Array.isArray(row.template.elements)) return null
-          const template = applyBrandLogoToTemplate(row.template, logoKey)
-          template.id = template.id || `team_${row.id}`
-          template.name = row.name || template.name || '企业模板'
-          template.builtin = false
-          const ds = getTemplateDataset(template)
-          return {
-            key: `team:${row.id}`,
-            remoteId: row.id,
-            template,
-            source: 'enterprise',
-            category: '企业模板',
-            record: ds.records[0] || {},
-            records: ds.records,
-            updatedAt: row.updatedAt || 0,
-            updatedBy: row.updatedBy || '',
-          }
-        })
-        .filter(Boolean)
+      const res = await fetchTeamTemplates(tenantKey, key)
+      const mapRow = (row, pending = false) => {
+        if (!row?.template || !Array.isArray(row.template.elements)) return null
+        const template = applyBrandLogoToTemplate(row.template, logoKey)
+        template.id = template.id || `team_${row.id}`
+        template.name = row.name || template.name || '企业模板'
+        template.builtin = false
+        const ds = getTemplateDataset(template)
+        const teamCategory = row.category || '未分类'
+        return {
+          key: `team:${row.id}`,
+          remoteId: row.id,
+          template,
+          source: 'enterprise',
+          category: '企业模板',
+          teamCategory,
+          pending,
+          record: ds.records[0] || {},
+          records: ds.records,
+          updatedAt: row.updatedAt || 0,
+          updatedBy: row.updatedBy || '',
+        }
+      }
+      const rows = (res.templates || []).map((row) => mapRow(row)).filter(Boolean)
+      const pendingRows = (res.pending || []).map((row) => mapRow(row, true)).filter(Boolean)
+      const cats = [
+        ...new Set([
+          ...(res.categories || []),
+          ...rows.map((r) => r.teamCategory),
+          ...pendingRows.map((r) => r.teamCategory),
+        ].filter((c) => c && c !== '未分类')),
+      ]
       setTeamRows(rows)
+      setPendingTeam(pendingRows)
+      setTeamCategories(cats)
+      setAdminUnlocked(!!res.admin)
       setTeamStatus('ready')
+      return res
     } catch (e) {
       setTeamRows([])
+      setPendingTeam([])
       setTeamStatus('error')
       setTeamError(e?.message || '企业模板服务暂不可用')
+      return null
     }
-  }, [tenantKey, logoKey])
+  }, [tenantKey, logoKey, adminKey])
 
   useEffect(() => {
-    loadTeamTemplates()
-  }, [loadTeamTemplates])
+    loadTeamTemplates(adminKey)
+  }, [loadTeamTemplates, adminKey])
 
   const scenarioGroups = useMemo(
     () =>
@@ -342,6 +378,30 @@ export default function TemplateModal({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [teamStatus, teamRows, activeTemplates])
 
+  const enterpriseCatOptions = useMemo(() => {
+    const counts = new Map()
+    teamCategories.forEach((c) => {
+      if (!counts.has(c)) counts.set(c, 0)
+    })
+    enterpriseItems.forEach((item) => {
+      const c = item.teamCategory || '未分类'
+      counts.set(c, (counts.get(c) || 0) + 1)
+    })
+    return [...counts.entries()].map(([label, count]) => ({ label, count }))
+  }, [teamCategories, enterpriseItems])
+
+  const publishCategories = useMemo(
+    () =>
+      [
+        ...new Set(
+          [...teamCategories, ...teamRows.map((r) => r.teamCategory), ...pendingTeam.map((r) => r.teamCategory)].filter(
+            (c) => c && c !== '未分类',
+          ),
+        ),
+      ],
+    [teamCategories, teamRows, pendingTeam],
+  )
+
   const kw = query.trim().toLowerCase()
   const matchQuery = (item) =>
     !kw ||
@@ -353,11 +413,15 @@ export default function TemplateModal({
     if (folder === 'all') list = activeTemplates
     else if (folder === 'uncategorized') list = activeTemplates.filter((x) => !x.template.folder)
     else if (folder === 'scenario') list = scenarioItems
-    else if (folder === 'enterprise') list = enterpriseItems
-    else if (folder === 'trash') list = trashedItems
+    else if (folder === 'enterprise') {
+      list = enterpriseItems
+      if (enterpriseCat !== 'all') {
+        list = list.filter((x) => (x.teamCategory || '未分类') === enterpriseCat)
+      }
+    } else if (folder === 'trash') list = trashedItems
     return list.filter(matchQuery)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [folder, activeTemplates, scenarioItems, enterpriseItems, trashedItems, query])
+  }, [folder, activeTemplates, scenarioItems, enterpriseItems, trashedItems, query, enterpriseCat])
 
   const folders = [
     { key: 'all', label: '全部模板', icon: 'library', count: activeTemplates.length },
@@ -370,7 +434,7 @@ export default function TemplateModal({
   const folderLabel = folders.find((f) => f.key === folder)?.label || '全部模板'
   const isTrash = folder === 'trash'
 
-  const handlePublishTeam = async (tpl) => {
+  const handlePublishTeam = (tpl) => {
     if (!tenantKey) {
       notify('未获取到当前租户，无法发布到企业模板')
       return
@@ -379,16 +443,104 @@ export default function TemplateModal({
       notify('模板已锁定，请先解锁后再发布')
       return
     }
-    if (!window.confirm(`确认将「${tpl.name}」发布到企业模板？同企业成员均可查看并使用该模板。`)) return
+    setPublishTarget(tpl)
+    setPublishCategory(publishCategories[0] || '__new__')
+    setPublishNewCategory('')
+  }
+
+  const submitPublishTeam = async () => {
+    if (!publishTarget || publishBusy) return
+    const category = publishCategory === '__new__' ? publishNewCategory.trim() : publishCategory.trim()
+    if (!category) {
+      notify('请选择已有分类或填写新分类名称')
+      return
+    }
+    setPublishBusy(true)
     try {
-      const payload = JSON.parse(JSON.stringify(tpl))
+      const payload = JSON.parse(JSON.stringify(publishTarget))
       delete payload.trashed
       delete payload.draft
-      await publishTeamTemplate({ tenantKey, template: payload, operator: profile?.name || '' })
-      notify(`已发布「${tpl.name}」到企业模板`)
-      loadTeamTemplates()
+      const res = await publishTeamTemplate({
+        tenantKey,
+        template: payload,
+        operator: '企业用户',
+        category,
+        adminKey: adminUnlocked ? adminKey : '',
+      })
+      if (res?.status === 'approved') {
+        notify(`已发布「${publishTarget.name}」到企业模板（分类：${category}）`)
+      } else {
+        notify(`已提交「${publishTarget.name}」审核，管理员通过后全员可见`)
+      }
+      setPublishTarget(null)
+      if (enterpriseCat !== 'all' && enterpriseCat !== category) setEnterpriseCat('all')
+      loadTeamTemplates(adminKey)
     } catch (e) {
-      notify(e?.message || '发布到企业模板失败')
+      notify(e?.message || '提交企业模板失败')
+    } finally {
+      setPublishBusy(false)
+    }
+  }
+
+  const submitAdmin = async () => {
+    const key = adminInput.trim()
+    if (!key) {
+      notify('请输入管理员口令')
+      return
+    }
+    try {
+      const res = await fetchTeamTemplates(tenantKey, key)
+      if (!res.admin) {
+        notify('管理员口令不正确')
+        return
+      }
+      try {
+        localStorage.setItem('paiban.team.adminKey.v1', key)
+      } catch (e) {
+        // ignore
+      }
+      setAdminKey(key)
+      setAdminUnlocked(true)
+      setAdminOpen(false)
+      setAdminInput('')
+      notify('已进入管理员审核模式')
+    } catch (e) {
+      notify(e?.message || '管理员口令验证失败')
+    }
+  }
+
+  const exitAdmin = () => {
+    try {
+      localStorage.removeItem('paiban.team.adminKey.v1')
+    } catch (e) {
+      // ignore
+    }
+    setAdminKey('')
+    setAdminUnlocked(false)
+    setAdminOpen(false)
+    setPendingTeam([])
+    loadTeamTemplates('')
+  }
+
+  const handleReview = async (item, decision) => {
+    if (!adminUnlocked || !adminKey) return
+    let reason = ''
+    if (decision === 'reject') {
+      reason = window.prompt(`驳回「${item.template.name}」，可填写驳回原因（可留空）`, '') ?? null
+      if (reason === null) return
+    }
+    try {
+      await reviewTeamTemplate({
+        tenantKey,
+        id: item.remoteId,
+        decision,
+        reason,
+        adminKey,
+      })
+      notify(decision === 'approve' ? `已通过「${item.template.name}」，全员可见` : `已驳回「${item.template.name}」`)
+      loadTeamTemplates(adminKey)
+    } catch (e) {
+      notify(e?.message || '审核操作失败')
     }
   }
 
@@ -644,6 +796,85 @@ export default function TemplateModal({
     </div>
   )
 
+  const renderEnterpriseTabs = () => (
+    <div className="tm-cat-tabs">
+      <button
+        type="button"
+        className={`tm-cat-tab ${enterpriseCat === 'all' ? 'active' : ''}`}
+        onClick={() => setEnterpriseCat('all')}
+      >
+        全部<em>{enterpriseItems.length}</em>
+      </button>
+      {enterpriseCatOptions.map((c) => (
+        <button
+          key={c.label}
+          type="button"
+          className={`tm-cat-tab ${enterpriseCat === c.label ? 'active' : ''}`}
+          onClick={() => setEnterpriseCat(c.label)}
+        >
+          {c.label}
+          <em>{c.count}</em>
+        </button>
+      ))}
+    </div>
+  )
+
+  const renderReviewSection = () => {
+    if (!adminUnlocked) return null
+    return (
+      <section className="tm-review">
+        <div className="tm-review-head">
+          <div className="tm-review-title">
+            待审核模板<em>{pendingTeam.length}</em>
+          </div>
+          <div className="tm-review-sub">审核通过后，企业成员即可在企业模板中查看和使用</div>
+        </div>
+        {pendingTeam.length ? (
+          <div className="tm-review-list">
+            {pendingTeam.map((item) => (
+              <div className="tm-review-card" key={item.key}>
+                <div className="tm-review-thumb">
+                  <TemplateThumb
+                    template={item.template}
+                    record={item.record}
+                    records={item.records}
+                    sealImage={sealImage}
+                  />
+                </div>
+                <div className="tm-review-main">
+                  <div className="tm-review-name" title={item.template.name}>
+                    {item.template.name}
+                  </div>
+                  <div className="tm-review-meta">
+                    分类：{item.teamCategory || '未分类'} · 提交人：{item.updatedBy || '企业用户'}
+                  </div>
+                  <div className="tm-review-actions">
+                    <button
+                      type="button"
+                      className="btn btn-primary btn-sm"
+                      onClick={() => handleReview(item, 'approve')}
+                    >
+                      通过
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-sm"
+                      onClick={() => handleReview(item, 'reject')}
+                    >
+                      驳回
+                    </button>
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <div className="tm-review-empty">暂无待审核模板</div>
+        )}
+      </section>
+    )
+  }
+
   return (
     <div
       className="tm-mask"
@@ -702,8 +933,8 @@ export default function TemplateModal({
               <Icon name="user" size={14} />
             </span>
             <div>
-              <div className="tm-side-user">当前用户</div>
-              <div className="tm-side-plan">团队版 · 已授权</div>
+              <div className="tm-side-user">企业用户</div>
+              <div className="tm-side-plan">尊享版 · 已授权</div>
             </div>
           </div>
         </aside>
@@ -712,7 +943,7 @@ export default function TemplateModal({
           <header className="tm-head">
             <div className="tm-title">
               {folderLabel}
-              <span className="tm-team-badge">团队版</span>
+              <span className="tm-team-badge">尊享版</span>
             </div>
             <div className="tm-head-actions">
               <div className="tm-search tm-search-inline">
@@ -741,6 +972,33 @@ export default function TemplateModal({
                 废纸篓中的模板不会出现在业务侧，可点击卡片右上角「恢复模板」还原。
               </div>
             )}
+            {folder === 'enterprise' && (
+              <div className="tm-team-toolbar">
+                <div className="tm-team-toolbar-info">
+                  <span className="tm-team-badge tm-team-badge-soft">尊享版共享</span>
+                  <span>模板提交后需管理员审核，通过后全员可见</span>
+                </div>
+                {adminUnlocked ? (
+                  <div className="tm-admin-actions">
+                    <span className="tm-admin-tag">管理员已解锁</span>
+                    <button type="button" className="text-btn" onClick={exitAdmin}>
+                      退出管理
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-sm"
+                    onClick={() => {
+                      setAdminInput('')
+                      setAdminOpen(true)
+                    }}
+                  >
+                    管理员审核
+                  </button>
+                )}
+              </div>
+            )}
             {folder === 'enterprise' && teamStatus === 'loading' && (
               <div className="tm-trash-hint">正在加载企业模板…</div>
             )}
@@ -749,6 +1007,8 @@ export default function TemplateModal({
                 云端企业模板暂不可用（{teamError}），当前显示本机内置模板；在模板卡片「更多」中点「发布到企业模板」可共享给同企业成员。
               </div>
             )}
+            {folder === 'enterprise' && teamStatus === 'ready' && enterpriseCatOptions.length > 0 && renderEnterpriseTabs()}
+            {folder === 'enterprise' && renderReviewSection()}
             {folder === 'scenario' && renderScenarioTabs()}
             {folder === 'scenario' ? (
               renderScenarioGroups()
@@ -868,6 +1128,133 @@ export default function TemplateModal({
               </button>
               <button type="button" className="btn btn-primary" onClick={submitCreate}>
                 {form.templateType === 'import' ? '选择 JSON 文件' : '创建'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {publishTarget && (
+        <div
+          className="tm-wizard-mask"
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget && !publishBusy) setPublishTarget(null)
+          }}
+        >
+          <div className="tm-wizard tm-publish-modal" role="dialog" aria-modal="true">
+            <header className="tm-wizard-head">
+              <div>
+                <div className="tm-wizard-title">发布到企业模板</div>
+                <div className="tm-wizard-desc">选择已有分类或新建分类，提交后等待管理员审核</div>
+              </div>
+              <button
+                className="icon-btn"
+                onClick={() => !publishBusy && setPublishTarget(null)}
+                title="关闭"
+              >
+                <Icon name="close" size={16} />
+              </button>
+            </header>
+
+            <div className="tm-wizard-field">
+              <label>模板名称</label>
+              <div className="tm-publish-name">{publishTarget.name}</div>
+            </div>
+
+            <div className="tm-wizard-field">
+              <label>模板分类</label>
+              <select
+                className="text-input tm-category-select"
+                value={publishCategory}
+                onChange={(e) => setPublishCategory(e.target.value)}
+              >
+                {publishCategories.map((c) => (
+                  <option key={c} value={c}>
+                    {c}
+                  </option>
+                ))}
+                <option value="__new__">＋ 新建分类</option>
+              </select>
+              {publishCategory === '__new__' && (
+                <input
+                  className="text-input tm-new-category-input"
+                  type="text"
+                  maxLength={30}
+                  placeholder="输入新分类名称，例如：设备管理"
+                  value={publishNewCategory}
+                  onChange={(e) => setPublishNewCategory(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') submitPublishTeam()
+                  }}
+                />
+              )}
+            </div>
+
+            <div className="tm-wizard-tip">
+              提交后进入待审核列表，管理员审核通过后企业全员可见；审核前不会展示在企业模板中。
+            </div>
+
+            <div className="tm-wizard-foot">
+              <button
+                type="button"
+                className="btn btn-ghost"
+                disabled={publishBusy}
+                onClick={() => setPublishTarget(null)}
+              >
+                取消
+              </button>
+              <button
+                type="button"
+                className="btn btn-primary"
+                disabled={publishBusy}
+                onClick={submitPublishTeam}
+              >
+                {publishBusy ? '提交中…' : '提交审核'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {adminOpen && (
+        <div
+          className="tm-wizard-mask"
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) setAdminOpen(false)
+          }}
+        >
+          <div className="tm-wizard tm-admin-modal" role="dialog" aria-modal="true">
+            <header className="tm-wizard-head">
+              <div>
+                <div className="tm-wizard-title">管理员审核</div>
+                <div className="tm-wizard-desc">输入管理员口令后可查看并审核待审核的企业模板</div>
+              </div>
+              <button className="icon-btn" onClick={() => setAdminOpen(false)} title="关闭">
+                <Icon name="close" size={16} />
+              </button>
+            </header>
+            <div className="tm-wizard-field">
+              <label>管理员口令</label>
+              <input
+                className="text-input"
+                type="password"
+                placeholder="请输入管理员口令"
+                value={adminInput}
+                onChange={(e) => setAdminInput(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') submitAdmin()
+                }}
+              />
+              <div className="tm-wizard-tip">
+                默认口令为 dazu-admin；建议在云函数环境变量 TEAM_TEMPLATE_ADMIN_KEY 修改后重新部署。
+              </div>
+            </div>
+            <div className="tm-wizard-foot">
+              <button type="button" className="btn btn-ghost" onClick={() => setAdminOpen(false)}>
+                取消
+              </button>
+              <button type="button" className="btn btn-primary" onClick={submitAdmin}>
+                进入审核
               </button>
             </div>
           </div>

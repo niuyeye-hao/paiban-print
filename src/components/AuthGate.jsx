@@ -3,9 +3,8 @@ import Icon from './Icon'
 import { DEFAULT_FEISHU_COMPANY, enrichFeishuProfile, getFeishuUserProfile, getTenantCompanyName, isFeishuEnv } from '../lib/feishu'
 import { APP_NAME } from '../lib/appInfo'
 
-function isGenericName(name) {
-  const s = String(name || '').trim()
-  return !s || ['飞书用户', '企业用户', '演示用户'].includes(s)
+function displayUserName() {
+  return '企业用户'
 }
 
 function shortTenant(key) {
@@ -24,10 +23,9 @@ function resolveCompany(tenantKey, fallback) {
 export default function AuthGate({ onAuthed, onSkip }) {
   const [step] = useState('authorize')
   const [profile, setProfile] = useState(() => {
-    const next = { name: '飞书用户', avatar: '', company: '', tenantKey: '', userId: '', diag: '' }
+    const next = { name: displayUserName(), avatar: '', company: '', tenantKey: '', userId: '', diag: '' }
     try {
       const saved = JSON.parse(localStorage.getItem('paiban.profile.v1') || 'null')
-      if (saved?.name) next.name = saved.name
       if (saved?.avatar) next.avatar = saved.avatar
       if (saved?.company) next.company = saved.company
       if (saved?.tenantKey) next.tenantKey = saved.tenantKey
@@ -40,14 +38,6 @@ export default function AuthGate({ onAuthed, onSkip }) {
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState('')
   const [savedTenant, setSavedTenant] = useState('')
-  const [nameInput, setNameInput] = useState(() => {
-    try {
-      const saved = JSON.parse(localStorage.getItem('paiban.profile.v1') || 'null')
-      return isGenericName(saved?.name) ? '' : String(saved?.name || '').trim()
-    } catch (e) {
-      return ''
-    }
-  })
 
   useEffect(() => {
     try {
@@ -82,7 +72,7 @@ export default function AuthGate({ onAuthed, onSkip }) {
         if (cancelled || !info) return
         setProfile((p) => ({
           ...p,
-          name: info.name || p.name,
+          name: displayUserName(),
           avatar: info.avatar || p.avatar,
           company: resolveCompany(info.tenantKey, info.company || p.company),
           tenantKey: info.tenantKey || p.tenantKey,
@@ -105,11 +95,10 @@ export default function AuthGate({ onAuthed, onSkip }) {
     if (busy) return
     setBusy(true)
     setNotice('正在校验飞书组织与安装状态…')
-    const typedName = nameInput.trim()
     setTimeout(() => {
       setBusy(false)
       const company = resolveCompany(profile.tenantKey, profile.company) || '当前飞书组织'
-      const userName = typedName || (isGenericName(profile.name) ? '企业用户' : profile.name)
+      const userName = displayUserName()
       const auth = {
         loggedIn: true,
         plan: 'team',
@@ -149,7 +138,7 @@ export default function AuthGate({ onAuthed, onSkip }) {
           <div>
             <div className="ag-title">{APP_NAME}</div>
           </div>
-          <span className="ag-plan">团队版</span>
+          <span className="ag-plan">尊享版</span>
         </div>
 
         {step === 'authorize' && (
@@ -170,9 +159,6 @@ export default function AuthGate({ onAuthed, onSkip }) {
                           ? `飞书组织 · ${shortTenant(profile.tenantKey)}`
                           : '当前飞书组织'}
                   </div>
-                  {!loading && !isGenericName(profile.name) && (
-                    <div className="ag-org-meta">{profile.name}</div>
-                  )}
                 </div>
                 <span className={`ag-org-ok ${diffTenant ? 'ag-org-diff' : ''}`}>
                   <Icon name={diffTenant ? 'close' : 'check'} size={12} />
@@ -181,27 +167,9 @@ export default function AuthGate({ onAuthed, onSkip }) {
               </div>
             </div>
 
-            {!loading && (
-              <div className="ag-name-field">
-                <label htmlFor="ag-name-input">你的姓名</label>
-                <input
-                  id="ag-name-input"
-                  className="user-name-input"
-                  type="text"
-                  maxLength={20}
-                  placeholder="请输入姓名（将显示在个人中心和模板发布人）"
-                  value={nameInput}
-                  onChange={(e) => setNameInput(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') authorize()
-                  }}
-                />
-              </div>
-            )}
-
             {profile.authorized === false && (
               <div className="ag-notice ag-denied">
-                你没有「{APP_NAME}」的使用权限。当前账号：{profile.name}（{profile.company || '未知企业'}），请联系管理员开通后重试。
+                你没有「{APP_NAME}」的使用权限。当前企业：{profile.company || '未知企业'}，请联系管理员开通后重试。
               </div>
             )}
             {notice && <div className="ag-notice">{notice}</div>}
@@ -217,7 +185,7 @@ export default function AuthGate({ onAuthed, onSkip }) {
               </button>
             </div>
             <div className="ag-foot">
-              <span>首次打开需登录；企业/组织自动识别，姓名填写一次后本地记住，可在个人中心修改</span>
+              <span>首次打开需登录；企业/组织自动识别，授权后即可使用</span>
             </div>
           </div>
         )}

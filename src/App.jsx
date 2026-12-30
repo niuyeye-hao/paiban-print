@@ -68,7 +68,7 @@ function loadProfile() {
     const parsed = JSON.parse(localStorage.getItem(PROFILE_KEY) || 'null')
     if (parsed && typeof parsed === 'object') {
       return {
-        name: parsed.name || '企业用户',
+        name: '企业用户',
         avatar: parsed.avatar || '',
         company: parsed.company || '',
       }
@@ -492,8 +492,8 @@ export default function App() {
         setProfile((p) => {
           const next = { ...p }
           let changed = false
-          if (info.name && (info.remoteVerified || !p.name || p.name === '企业用户') && p.name !== info.name) {
-            next.name = info.name
+          if (p.name !== '企业用户') {
+            next.name = '企业用户'
             changed = true
           }
           if (info.avatar && (info.remoteVerified || !p.avatar) && p.avatar !== info.avatar) {
@@ -1226,7 +1226,7 @@ export default function App() {
 
   const changeProfile = useCallback((patch) => {
     setProfile((p) => {
-      const next = { ...p, ...patch }
+      const next = { ...p, ...patch, name: '企业用户' }
       try {
         localStorage.setItem(PROFILE_KEY, JSON.stringify(next))
       } catch (e) {
@@ -2429,7 +2429,7 @@ export default function App() {
             setProfile((p) => {
               const nextProfile = {
                 ...p,
-                name: next.userName || p.name,
+                name: '企业用户',
                 avatar: next.avatar || p.avatar,
                 company: next.tenantName || p.company,
                 tenantKey: next.tenantKey || p.tenantKey,

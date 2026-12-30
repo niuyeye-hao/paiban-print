@@ -45,11 +45,11 @@ async function requestTeam(payload) {
   throw new Error(lastError || '企业模板服务不可用')
 }
 
-export async function fetchTeamTemplates(tenantKey) {
-  return requestTeam({ action: 'list', tenantKey })
+export async function fetchTeamTemplates(tenantKey, adminKey) {
+  return requestTeam({ action: 'list', tenantKey, adminKey: adminKey || '' })
 }
 
-export async function publishTeamTemplate({ tenantKey, template, operator }) {
+export async function publishTeamTemplate({ tenantKey, template, operator, category, adminKey }) {
   return requestTeam({
     action: 'save',
     tenantKey,
@@ -57,6 +57,19 @@ export async function publishTeamTemplate({ tenantKey, template, operator }) {
     name: template?.name,
     template,
     operator,
+    category,
+    adminKey: adminKey || '',
+  })
+}
+
+export async function reviewTeamTemplate({ tenantKey, id, decision, reason, adminKey }) {
+  return requestTeam({
+    action: 'review',
+    tenantKey,
+    id,
+    decision,
+    reason: reason || '',
+    adminKey: adminKey || '',
   })
 }
 

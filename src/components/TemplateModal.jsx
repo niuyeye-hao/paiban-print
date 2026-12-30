@@ -221,6 +221,7 @@ export default function TemplateModal({
   onCreateTemplate,
   profile,
   onAdminChanged,
+  guideStep = '',
 }) {
   const [folder, setFolder] = useState('all')
   const [scenarioCat, setScenarioCat] = useState('all')
@@ -373,21 +374,43 @@ export default function TemplateModal({
       (templates || [])
         .filter((t) => t.builtin || !t.draft)
         .map((t) => {
-        const ds = getTemplateDataset(t)
-        return {
-          key: t.id,
-          template: t,
-          source: 'mine',
-          category: t.builtin ? '内置模板' : t.draft ? '草稿' : '我的模板',
-          isDraft: !!t.draft,
-          trashed: !!t.trashed,
-          active: t.id === activeId,
-          record: ds.records[0] || {},
-          records: ds.records,
-        }
-      }),
+          const ds = getTemplateDataset(t)
+          return {
+            key: t.id,
+            template: t,
+            source: 'mine',
+            category: t.builtin ? '内置模板' : t.draft ? '草稿' : '我的模板',
+            isDraft: !!t.draft,
+            trashed: !!t.trashed,
+            active: t.id === activeId,
+            record: ds.records[0] || {},
+            records: ds.records,
+          }
+        }),
     [templates, activeId],
   )
+
+  // 新手指引切到对应步骤时，自动打开对应的模板库页面或创建排版弹窗
+  useEffect(() => {
+    if (!guideStep) return
+    if (guideStep === 'create') {
+      setFolder('all')
+      setOpenMenuId('')
+      setQuery('')
+      setForm({
+        name: '未命名排版',
+        templateType: 'online',
+        pageMode: 'standard',
+        orientation: 'portrait',
+      })
+      setWizardOpen(true)
+    } else if (guideStep === 'upload' || guideStep === 'use') {
+      setWizardOpen(false)
+      setFolder('all')
+      setOpenMenuId('')
+      setQuery('')
+    }
+  }, [guideStep])
 
 
   const activeTemplates = myItems.filter((x) => !x.trashed)
@@ -797,7 +820,7 @@ export default function TemplateModal({
       if (folder === 'enterprise' && teamStatus === 'ready' && !kw) return enterpriseEmptyNode
       return emptyNode
     }
-    return <div className="tm-grid">{items.map(renderCard)}</div>
+    return <div className="tm-grid" data-tour="tm-grid">{items.map(renderCard)}</div>
   }
 
   const renderScenarioGroups = () => {
@@ -1089,6 +1112,10 @@ export default function TemplateModal({
               </button>
             </header>
 
+            <div className="tm-wizard-guide">
+              创建完成后：先在主界面点「保存模板」，再回到模板库点击模板卡片右上角「···」→「发布到企业模板」上传共享；管理员审核通过后，同企业成员即可在「企业模板」中使用，最后点「下载 PDF」导出。
+            </div>
+
             <div className="tm-wizard-field">
               <label>模板名称</label>
               <input
@@ -1101,7 +1128,7 @@ export default function TemplateModal({
 
             <div className="tm-wizard-field">
               <label>模板类型</label>
-              <div className="tm-type-grid">
+              <div className="tm-type-grid" data-tour="wizard-types">
                 {CREATE_TYPES.map((c) => (
                   <button
                     key={c.key}

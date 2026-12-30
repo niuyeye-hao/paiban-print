@@ -518,12 +518,19 @@ export default function App() {
   const [auth, setAuth] = useState(loadAuth)
   const [showAuthGate, setShowAuthGate] = useState(() => isFeishuEnv() && !loadAuth())
   const [tourOpen, setTourOpen] = useState(false)
+  const [tourStepKey, setTourStepKey] = useState('')
 
   useEffect(() => {
     if (showAuthGate || hasSeenOnboarding()) return undefined
     const timer = setTimeout(() => setTourOpen(true), 900)
     return () => clearTimeout(timer)
   }, [showAuthGate])
+
+  const handleTourStep = useCallback((key) => {
+    setTourStepKey(key)
+    if (key === 'create' || key === 'upload' || key === 'use') setTemplateModalOpen(true)
+    else setTemplateModalOpen(false)
+  }, [])
   const [adminConsoleOpen, setAdminConsoleOpen] = useState(false)
   const openTrackedRef = useRef(false)
 
@@ -3306,6 +3313,7 @@ export default function App() {
           logoKey={doc.logoKey || DEFAULT_LOGO_KEY}
           sealImage={doc.sealImage || ''}
           onToggleLockTemplate={toggleTemplateLockById}
+          guideStep={tourStepKey}
         />
       )}
 
@@ -3382,7 +3390,17 @@ export default function App() {
         />
       )}
 
-      {tourOpen && <OnboardingTour open={tourOpen} onClose={() => setTourOpen(false)} />}
+      {tourOpen && (
+        <OnboardingTour
+          open={tourOpen}
+          onStepChange={handleTourStep}
+          onClose={() => {
+            setTourOpen(false)
+            setTourStepKey('')
+            setTemplateModalOpen(false)
+          }}
+        />
+      )}
 
       {toastMsg && (
         <div className="toast">

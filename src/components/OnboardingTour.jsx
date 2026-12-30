@@ -6,27 +6,27 @@ const DONE_KEY = 'paiban.onboarding.v2'
 const STEPS = [
   {
     key: 'create',
-    target: '[data-tour="templates"]',
+    target: '[data-tour="wizard-types"]',
     label: '创建模板',
     title: '创建模板',
-    desc: '点击「切换模板」打开模板库，再点左上角「创建排版」，可选择在线排版、自动表格或视图模板；也支持导入 JSON 模板、上传 PDF 自动转模板。',
-    tip: '已有版式可直接点「编辑模板」调整内容与样式。',
+    desc: '这里选择模板类型：在线排版可拖拽组件，自动表格按当前表字段生成，视图模板把多条记录合成清单；也支持导入 JSON 模板或上传 PDF 自动转模板。',
+    tip: '创建完成后，先在主界面点「保存模板」，再回到模板库发布共享。',
   },
   {
     key: 'upload',
-    target: '[data-tour="tpl-card"]',
+    target: '[data-tour="tm-grid"] .tm-card .tm-menu-btn',
     label: '上传模板',
     title: '上传并共享模板',
-    desc: '模板创建或保存后，在模板库的模板卡片右上角点「···」→「发布到企业模板」，选择分类提交；管理员审核通过后，同企业成员即可在企业模板中使用。',
+    desc: '模板保存后，点击模板卡片右上角「···」→「发布到企业模板」，选择分类提交；管理员审核通过后，同企业成员即可在企业模板中使用。',
     tip: '也可在「创建排版」中选择「导入模板」上传已有 JSON 文件。',
   },
   {
     key: 'use',
-    target: '[data-tour="edit"]',
+    target: '[data-tour="tm-grid"] .tm-card .tm-use-btn',
     label: '使用模板',
     title: '使用模板',
-    desc: '在模板库点击模板卡片或「使用」即可应用当前模板；应用后可在预览区查看效果，点「编辑模板」继续微调。使用模板不会自动保存，点「保存模板」才会保存到我的模板。',
-    tip: '切换模板、保存模板按钮都在当前模板卡片上。',
+    desc: '在模板库点击模板卡片或「使用」即可应用当前模板；应用后回到主界面预览效果，点「编辑模板」可继续微调。使用模板不会自动保存，点「保存模板」才加入我的模板。',
+    tip: '发布到企业模板后，成员在「企业模板」分类中即可使用。',
   },
   {
     key: 'pdf',
@@ -54,7 +54,7 @@ function writeDone() {
   }
 }
 
-export default function OnboardingTour({ open, onClose }) {
+export default function OnboardingTour({ open, onClose, onStepChange }) {
   const [index, setIndex] = useState(0)
   const [rect, setRect] = useState(null)
 
@@ -63,6 +63,12 @@ export default function OnboardingTour({ open, onClose }) {
   }, [open])
 
   const step = STEPS[index]
+
+  // 通知外层跳转到该步骤对应的页面（模板库 / 创建排版弹窗 / 主界面）
+  useEffect(() => {
+    if (!open) return
+    onStepChange?.(step.key)
+  }, [open, step.key, onStepChange])
 
   // 跟随目标元素位置实时更新高亮区域（滚动、窗口缩放都能对齐）
   useEffect(() => {

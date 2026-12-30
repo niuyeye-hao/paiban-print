@@ -76,3 +76,11 @@ export async function reviewTeamTemplate({ tenantKey, id, decision, reason, admi
 export async function removeTeamTemplate({ tenantKey, id }) {
   return requestTeam({ action: 'delete', tenantKey, id })
 }
+
+export async function trackUsageEvent({ tenantKey, userKey, event }) {
+  return requestTeam({ action: 'track', tenantKey, userKey, event })
+}
+
+export async function fetchUsageStats({ tenantKey, adminKey }) {
+  return requestTeam({ action: 'stats', tenantKey, adminKey })
+}

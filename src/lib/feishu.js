@@ -122,6 +122,19 @@ export function isFeishuEnv() {
   return typeof window !== 'undefined' && window.parent !== window
 }
 
+export async function setFeishuContainerSize(size) {
+  if (!isFeishuEnv()) return false
+  try {
+    const bitable = await getBitable()
+    const ui = bitable?.ui
+    if (!ui || typeof ui.setHostContainerSize !== 'function') return false
+    const res = await withTimeout(ui.setHostContainerSize(size), 2500, 'host-size-timeout')
+    return res !== false
+  } catch (e) {
+    return false
+  }
+}
+
 async function getBitable() {
   const mod = await withTimeout(import('@lark-base-open/js-sdk'), 20000, 'sdk-timeout')
   return mod?.bitable || null

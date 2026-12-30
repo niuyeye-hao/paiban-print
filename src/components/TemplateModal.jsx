@@ -4,7 +4,7 @@ import { Sheet } from './PrintSheet'
 import { SCENARIO_CATEGORIES } from '../lib/scenarioTemplates'
 import { getTemplateDataset } from '../lib/exampleData'
 import { applyBrandLogoToTemplate } from '../data/brand'
-import { fetchTeamTemplates, publishTeamTemplate, removeTeamTemplate, reviewTeamTemplate } from '../lib/teamTemplatesApi'
+import { fetchTeamTemplates, publishTeamTemplate, removeTeamTemplate, reviewTeamTemplate, fetchUsageStats } from '../lib/teamTemplatesApi'
 import { convertPdfFileToTemplate } from '../lib/pdfToTemplate'
 import { APP_NAME, APP_VERSION } from '../lib/appInfo'
 
@@ -232,6 +232,10 @@ export default function TemplateModal({
   const [adminOpen, setAdminOpen] = useState(false)
   const [adminInput, setAdminInput] = useState('')
   const [adminUnlocked, setAdminUnlocked] = useState(false)
+  const [statsOpen, setStatsOpen] = useState(false)
+  const [statsLoading, setStatsLoading] = useState(false)
+  const [stats, setStats] = useState(null)
+  const [statsError, setStatsError] = useState('')
   const [adminKey, setAdminKey] = useState(() => {
     try {
       return localStorage.getItem('paiban.team.adminKey.v1') || ''
@@ -518,8 +522,28 @@ export default function TemplateModal({
     setAdminKey('')
     setAdminUnlocked(false)
     setAdminOpen(false)
+    setStatsOpen(false)
     setPendingTeam([])
     loadTeamTemplates('')
+  }
+
+  const loadUsageStats = async () => {
+    setStatsLoading(true)
+    setStatsError('')
+    try {
+      const res = await fetchUsageStats({ tenantKey, adminKey })
+      setStats(res.stats || null)
+    } catch (e) {
+      setStatsError(e?.message || '数据中控台加载失败')
+    } finally {
+      setStatsLoading(false)
+    }
+  }
+
+  const openStats = () => {
+    setStatsOpen(true)
+    setStats(null)
+    loadUsageStats()
   }
 
   const handleReview = async (item, decision) => {
@@ -981,6 +1005,9 @@ export default function TemplateModal({
                 {adminUnlocked ? (
                   <div className="tm-admin-actions">
                     <span className="tm-admin-tag">管理员已解锁</span>
+                    <button type="button" className="btn btn-ghost btn-sm" onClick={openStats}>
+                      数据中控台
+                    </button>
                     <button type="button" className="text-btn" onClick={exitAdmin}>
                       退出管理
                     </button>
@@ -1255,6 +1282,103 @@ export default function TemplateModal({
               </button>
               <button type="button" className="btn btn-primary" onClick={submitAdmin}>
                 进入审核
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {statsOpen && (
+        <div
+          className="tm-wizard-mask"
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) setStatsOpen(false)
+          }}
+        >
+          <div className="tm-wizard tm-stats-modal" role="dialog" aria-modal="true">
+            <header className="tm-wizard-head">
+              <div>
+                <div className="tm-wizard-title">数据中控台</div>
+                <div className="tm-wizard-desc">插件使用人数、打开与打印/导出频率统计</div>
+              </div>
+              <button className="icon-btn" onClick={() => setStatsOpen(false)} title="关闭">
+                <Icon name="close" size={16} />
+              </button>
+            </header>
+
+            {statsLoading && <div className="tm-stats-loading">正在加载统计数据…</div>}
+            {!statsLoading && statsError && <div className="tm-notice">{statsError}</div>}
+            {!statsLoading && stats && (
+              <>
+                <div className="tm-stats-grid">
+                  <div className="tm-stat-card">
+                    <b>{stats.today?.activeUsers || 0}</b>
+                    <span>今日使用人数</span>
+                  </div>
+                  <div className="tm-stat-card">
+                    <b>{stats.totalUsers || 0}</b>
+                    <span>累计使用人数</span>
+                  </div>
+                  <div className="tm-stat-card">
+                    <b>{stats.today?.opens || 0}</b>
+                    <span>今日打开次数</span>
+                  </div>
+                  <div className="tm-stat-card">
+                    <b>{stats.today?.prints || 0}</b>
+                    <span>今日打印次数</span>
+                  </div>
+                  <div className="tm-stat-card">
+                    <b>{stats.today?.pdfs || 0}</b>
+                    <span>今日导出次数</span>
+                  </div>
+                  <div className="tm-stat-card">
+                    <b>{stats.totalOpens || 0}</b>
+                    <span>累计打开次数</span>
+                  </div>
+                  <div className="tm-stat-card">
+                    <b>{stats.approvedCount || 0}</b>
+                    <span>已发布企业模板</span>
+                  </div>
+                  <div className="tm-stat-card">
+                    <b>{stats.pendingCount || 0}</b>
+                    <span>待审核模板</span>
+                  </div>
+                </div>
+                <div className="tm-stats-table-title">近 7 天使用频率</div>
+                <table className="tm-stats-table">
+                  <thead>
+                    <tr>
+                      <th>日期</th>
+                      <th>使用人数</th>
+                      <th>打开</th>
+                      <th>打印</th>
+                      <th>导出</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {(stats.week || []).map((d) => (
+                      <tr key={d.date}>
+                        <td>{d.date}</td>
+                        <td>{d.activeUsers}</td>
+                        <td>{d.opens}</td>
+                        <td>{d.prints}</td>
+                        <td>{d.pdfs}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+                <div className="tm-stats-note">
+                  统计来自飞书多维表格插件内的打开、打印与导出行为，按用户标识去重，不记录姓名。
+                </div>
+              </>
+            )}
+
+            <div className="tm-wizard-foot">
+              <button type="button" className="btn btn-ghost" onClick={loadUsageStats} disabled={statsLoading}>
+                刷新
+              </button>
+              <button type="button" className="btn btn-primary" onClick={() => setStatsOpen(false)}>
+                关闭
               </button>
             </div>
           </div>

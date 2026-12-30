@@ -24,6 +24,7 @@ import {
   applyBrandLogoToTemplates,
   getBrandLogo,
 } from './data/brand.js'
+import { trackUsageEvent } from './lib/teamTemplatesApi.js'
 import { SCENARIO_CATEGORIES } from './lib/scenarioTemplates.js'
 import { buildModuleElements, getModuleBounds } from './lib/modules.js'
 import { adaptTemplateToData } from './lib/adaptTemplate.js'
@@ -33,6 +34,7 @@ import { TEXT_STYLE, PAGE_PRESETS, buildBlankTemplate, builtinTemplates, makeEle
 import { clamp, deepClone, downloadJson, recordLabel, round, sigKeyOf, uid } from './lib/utils.js'
 import {
   isFeishuEnv,
+  setFeishuContainerSize,
   loadFeishuTable,
   watchFeishuEvents,
   getFeishuSelectedRecordIds,
@@ -98,6 +100,23 @@ function loadUsage() {
 function rid(rec) {
   return rec?.recordId || rec?.__recordId
 }
+
+function analyticsUserKey() {
+  try {
+    const auth = JSON.parse(localStorage.getItem(AUTH_KEY) || 'null')
+    if (auth?.userId) return `u_${String(auth.userId).slice(0, 64)}`
+    let dev = localStorage.getItem('paiban.deviceId.v1')
+    if (!dev) {
+      dev = `d_${Math.random().toString(36).slice(2)}${Date.now().toString(36)}`
+      localStorage.setItem('paiban.deviceId.v1', dev)
+    }
+    return dev
+  } catch (e) {
+    return 'anonymous'
+  }
+}
+
+const HOST_SIZE_LABELS = { small: '小', medium: '中', large: '大' }
 
 function collectTemplateFields(template) {
   const names = new Set()
@@ -477,6 +496,31 @@ export default function App() {
   const [usage, setUsage] = useState(loadUsage)
   const [auth, setAuth] = useState(loadAuth)
   const [showAuthGate, setShowAuthGate] = useState(() => isFeishuEnv() && !loadAuth())
+  const [hostSize, setHostSize] = useState(() => {
+    try {
+      return localStorage.getItem('paiban.hostSize.v1') || ''
+    } catch (e) {
+      return ''
+    }
+  })
+  const openTrackedRef = useRef(false)
+
+  const trackUsage = useCallback(
+    (event) => {
+      if (!isFeishuEnv() || !event) return
+      const tk = profile.tenantKey || auth?.tenantKey || ''
+      if (!tk) return
+      trackUsageEvent({ tenantKey: String(tk), userKey: analyticsUserKey(), event }).catch(() => {})
+    },
+    [profile.tenantKey, auth?.tenantKey],
+  )
+
+  useEffect(() => {
+    if (showAuthGate || openTrackedRef.current) return
+    if (!profile.tenantKey) return
+    openTrackedRef.current = true
+    trackUsage('open')
+  }, [showAuthGate, profile.tenantKey, trackUsage])
 
   useEffect(() => {
     let cancelled = false
@@ -559,6 +603,27 @@ export default function App() {
     clearTimeout(toastTimer.current)
     toastTimer.current = setTimeout(() => setToastMsg(''), 2400)
   }, [])
+
+  const cycleHostSize = useCallback(async () => {
+    if (!isFeishuEnv()) {
+      toast('仅飞书多维表格插件内支持调整侧栏宽度')
+      return
+    }
+    const order = ['large', 'medium', 'small']
+    const next = order[(order.indexOf(hostSize) + 1) % order.length]
+    const ok = await setFeishuContainerSize(next)
+    if (!ok) {
+      toast('当前飞书版本不支持按钮调整侧栏，请拖动侧栏边缘')
+      return
+    }
+    setHostSize(next)
+    try {
+      localStorage.setItem('paiban.hostSize.v1', next)
+    } catch (e) {
+      // ignore
+    }
+    toast(`侧栏宽度已切换为${HOST_SIZE_LABELS[next]}号`)
+  }, [hostSize, toast])
 
   const applyDemoDataset = useCallback((tplOrKey) => {
     const ds =
@@ -2129,6 +2194,7 @@ export default function App() {
 
   const handlePrint = useCallback(() => {
     bumpUsage('prints', 1)
+    trackUsage('print')
     const prevTitle = document.title
     const fileName = (activeTemplate?.name || '大族智排').replace(/[\\/:*?"<>|]/g, '_')
     document.title = fileName
@@ -2144,7 +2210,7 @@ export default function App() {
     } else {
       setTimeout(fire, 50)
     }
-  }, [mode, activeTemplate, bumpUsage])
+  }, [mode, activeTemplate, bumpUsage, trackUsage])
 
   const handleDownload = useCallback(async () => {
     if (pdfBusy) return
@@ -2158,6 +2224,7 @@ export default function App() {
       const fileName = `${(activeTemplate?.name || '大族智排').replace(/[\\/:*?"<>|]/g, '_')}.pdf`
       downloadBlob(blob, fileName)
       bumpUsage('downloads', 1)
+      trackUsage('pdf')
       toast(`已生成 PDF（${outputPages.length} 页）并开始下载`)
     } catch (e) {
       toast(`直接生成 PDF 失败：${e?.message || e}，已切换系统打印`)
@@ -2165,7 +2232,7 @@ export default function App() {
     } finally {
       setPdfBusy(false)
     }
-  }, [pdfBusy, mode, activeTemplate, outputPages.length, bumpUsage, toast, handlePrint])
+  }, [pdfBusy, mode, activeTemplate, outputPages.length, bumpUsage, toast, handlePrint, trackUsage])
 
   const handleDownloadPng = useCallback(async () => {
     if (pdfBusy) return
@@ -2182,13 +2249,14 @@ export default function App() {
         downloadBlob(blob, fileName)
       })
       bumpUsage('downloads', 1)
+      trackUsage('pdf')
       toast(`已生成 PNG 图片（${blobs.length} 张）并开始下载`)
     } catch (e) {
       toast(`生成图片失败：${e?.message || e}`)
     } finally {
       setPdfBusy(false)
     }
-  }, [pdfBusy, mode, activeTemplate, bumpUsage, toast])
+  }, [pdfBusy, mode, activeTemplate, bumpUsage, toast, trackUsage])
 
   const handleArchivePdf = useCallback(async () => {
     if (pdfBusy) return
@@ -2920,6 +2988,8 @@ export default function App() {
                 setRightOpen(false)
               }}
               onPrint={handlePrint}
+              hostSize={hostSize}
+              onCycleHostSize={cycleHostSize}
               onDownload={handleDownload}
               onArchivePdf={handleArchivePdf}
               archiveFields={archiveFields}

@@ -280,6 +280,12 @@ const PATHS = {
       <path d="M20 19a3 3 0 01-3 3h-3" />
     </>
   ),
+  resize: (
+    <>
+      <path d="M4 5v14M20 5v14" />
+      <path d="M8 12h8M8 12l2.5-2.5M8 12l2.5 2.5M16 12l-2.5-2.5M16 12l-2.5 2.5" />
+    </>
+  ),
 }
 
 export default function Icon({ name, size = 16, strokeWidth = 1.7, className = '', style }) {

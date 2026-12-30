@@ -1,5 +1,7 @@
 const COLLECTION = 'paiban_team_templates'
 const CATEGORY_COLLECTION = 'paiban_team_categories'
+const USAGE_COLLECTION = 'paiban_usage_daily'
+const USAGE_FIELDS = { open: 'opens', print: 'prints', pdf: 'pdfs' }
 const DEFAULT_ALLOWED_TENANTS = '7615428792421223377,1acaf8ea56839c8d'
 const DEFAULT_ADMIN_KEY = 'dazu-admin'
 const MAX_PAYLOAD_BYTES = 5 * 1024 * 1024
@@ -83,6 +85,10 @@ function normalizeCategory(value) {
   return String(value || '').trim().replace(/\s+/g, ' ').slice(0, 30)
 }
 
+function shanghaiDate(ts = Date.now()) {
+  return new Date(ts + 8 * 3600 * 1000).toISOString().slice(0, 10)
+}
+
 async function ensureCollection(db, name) {
   if (readyCollections.has(name)) return ''
   try {
@@ -135,7 +141,10 @@ exports.main = async (event) => {
     }
     const { app, isWx } = getCloud()
     const db = app.database()
-    createErr = (await ensureCollection(db, COLLECTION)) || (await ensureCollection(db, CATEGORY_COLLECTION))
+    createErr =
+      (await ensureCollection(db, COLLECTION)) ||
+      (await ensureCollection(db, CATEGORY_COLLECTION)) ||
+      (await ensureCollection(db, USAGE_COLLECTION))
     const col = db.collection(COLLECTION)
     const catCol = db.collection(CATEGORY_COLLECTION)
     const wrap = (obj) => (isWx ? { data: obj } : obj)
@@ -263,6 +272,96 @@ exports.main = async (event) => {
       if (decision === 'approve') patch.approvedAt = now
       await col.doc(existing.data[0]._id).update(wrap(patch))
       return response(200, { ok: true, id: templateId, status })
+    }
+
+    if (action === 'track') {
+      const field = USAGE_FIELDS[String(body.event || '').trim()]
+      if (!field) return response(200, { ok: false, error: '不支持的统计事件' })
+      const userKey = String(body.userKey || '').trim().slice(0, 80) || 'anonymous'
+      const date = shanghaiDate()
+      const now = Date.now()
+      const usageCol = db.collection(USAGE_COLLECTION)
+      const existing = await usageCol.where({ tenantKey, date, userKey }).limit(1).get()
+      if (existing.data && existing.data.length) {
+        const doc = existing.data[0]
+        await usageCol.doc(doc._id).update(wrap({ [field]: Number(doc[field] || 0) + 1, updatedAt: now }))
+      } else {
+        const init = { tenantKey, date, userKey, opens: 0, prints: 0, pdfs: 0, createdAt: now, updatedAt: now }
+        init[field] = 1
+        await usageCol.add(wrap(init))
+      }
+      return response(200, { ok: true })
+    }
+
+    if (action === 'stats') {
+      if (!isAdmin(body.adminKey)) return response(200, { ok: false, error: '管理员口令不正确' })
+      const usageCol = db.collection(USAGE_COLLECTION)
+      const usageRes = await usageCol.where({ tenantKey }).orderBy('date', 'desc').limit(1000).get()
+      const docs = usageRes.data || []
+      const today = shanghaiDate()
+      const usersAll = new Set()
+      const dayMap = new Map()
+      let totalOpens = 0
+      let totalPrints = 0
+      let totalPdfs = 0
+      const getDay = (date) => {
+        if (!dayMap.has(date)) {
+          dayMap.set(date, { date, users: new Set(), opens: 0, prints: 0, pdfs: 0 })
+        }
+        return dayMap.get(date)
+      }
+      docs.forEach((doc) => {
+        const userKey = String(doc.userKey || 'anonymous')
+        const date = String(doc.date || '')
+        const opens = Number(doc.opens || 0)
+        const prints = Number(doc.prints || 0)
+        const pdfs = Number(doc.pdfs || 0)
+        usersAll.add(userKey)
+        totalOpens += opens
+        totalPrints += prints
+        totalPdfs += pdfs
+        if (!date) return
+        const day = getDay(date)
+        day.users.add(userKey)
+        day.opens += opens
+        day.prints += prints
+        day.pdfs += pdfs
+      })
+      const week = []
+      for (let i = 6; i >= 0; i -= 1) {
+        const date = shanghaiDate(Date.now() - i * 86400000)
+        const day = dayMap.get(date)
+        week.push({
+          date,
+          activeUsers: day ? day.users.size : 0,
+          opens: day ? day.opens : 0,
+          prints: day ? day.prints : 0,
+          pdfs: day ? day.pdfs : 0,
+        })
+      }
+      const todayDay = dayMap.get(today)
+      const tplRes = await col.where({ tenantKey }).limit(500).get()
+      const tplDocs = tplRes.data || []
+      const approvedCount = tplDocs.filter((d) => !d.status || d.status === 'approved').length
+      const pendingCount = tplDocs.filter((d) => d.status === 'pending').length
+      return response(200, {
+        ok: true,
+        stats: {
+          today: {
+            activeUsers: todayDay ? todayDay.users.size : 0,
+            opens: todayDay ? todayDay.opens : 0,
+            prints: todayDay ? todayDay.prints : 0,
+            pdfs: todayDay ? todayDay.pdfs : 0,
+          },
+          week,
+          totalUsers: usersAll.size,
+          totalOpens,
+          totalPrints,
+          totalPdfs,
+          approvedCount,
+          pendingCount,
+        },
+      })
     }
 
     if (action === 'delete') {

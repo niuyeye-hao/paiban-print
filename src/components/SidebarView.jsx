@@ -39,6 +39,8 @@ export default function SidebarView({
   onOpenUser,
   onEdit,
   onPrint,
+  hostSize,
+  onCycleHostSize,
   onDownload,
   onArchivePdf,
   archiveFields = [],
@@ -350,8 +352,14 @@ export default function SidebarView({
                 )}
               </button>
             )}
-            <button className="btn btn-primary sb-main-btn" onClick={onPrint}>
-              打印
+            <button
+              type="button"
+              className="btn btn-primary sb-main-btn sb-size-btn"
+              onClick={onCycleHostSize}
+              title="点击切换插件侧栏宽度（大 / 中 / 小）"
+            >
+              <Icon name="resize" size={14} />
+              {hostSize ? `侧栏${hostSize === 'large' ? '大' : hostSize === 'medium' ? '中' : '小'}` : '调整侧栏'}
             </button>
             <button className="btn sb-main-btn" onClick={onDownload} disabled={pdfBusy}>
               {pdfBusy ? '生成中…' : '下载 PDF'}
@@ -363,6 +371,14 @@ export default function SidebarView({
               </button>
               {menuOpen && (
                 <div className="sb-more-menu" onMouseLeave={() => setMenuOpen(false)}>
+                  <button
+                    onClick={() => {
+                      setMenuOpen(false)
+                      onPrint?.()
+                    }}
+                  >
+                    打印
+                  </button>
                   <button
                     onClick={() => {
                       setMenuOpen(false)

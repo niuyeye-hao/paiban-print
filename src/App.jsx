@@ -50,7 +50,7 @@ import { createZipBlob } from './lib/zip.js'
 import { fetchSignedPdfBlob, publishAutomationTemplate } from './lib/signApi.js'
 
 const STORAGE_KEY = 'paiban.print.templates.v1'
-const STORAGE_VERSION = 5
+const STORAGE_VERSION = 6
 const PROFILE_KEY = 'paiban.profile.v1'
 const USAGE_KEY = 'paiban.usage.v1'
 const AUTH_KEY = 'paiban.auth.v1'
@@ -320,7 +320,12 @@ function migrateStoredTemplates(parsed) {
   const freshScenarios = new Map(
     SCENARIO_CATEGORIES.flatMap((c) => c.templates).map((t) => [t.id, t]),
   )
-  const templates = parsed.templates.map((t) => {
+  // 清理历史上自动加入但从未点击「保存模板」的草稿模板
+  const savedTemplates = parsed.templates.filter(
+    (t) => (t?.builtin && builtinById.has(t.id)) || t?.draft === false,
+  )
+  const sourceTemplates = savedTemplates.length ? savedTemplates : freshBuiltins
+  const templates = sourceTemplates.map((t) => {
     if (t.builtin && builtinById.has(t.id)) {
       const fresh = builtinById.get(t.id)
       return { ...fresh, name: t.name || fresh.name }

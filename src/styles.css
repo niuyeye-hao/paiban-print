@@ -3798,6 +3798,16 @@ button {
   }
 }
 
+.sb-save-btn {
+  color: #0f8a52;
+  border-color: #c8efd9;
+  background: #edfbf3;
+}
+
+.sb-save-btn:hover {
+  background: #dff7e9;
+}
+
 .sb-adapt-btn {
   color: #245bdb;
   border-color: #d6e4ff;

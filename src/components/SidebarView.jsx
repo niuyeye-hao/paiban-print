@@ -152,6 +152,16 @@ export default function SidebarView({
                 数据组件
               </button>
             )}
+            {template.draft && onSaveTemplate && (
+              <button
+                className="sb-mini-btn sb-save-btn"
+                onClick={() => onSaveTemplate()}
+                title="保存到「我的模板」"
+              >
+                <Icon name="check" size={12} />
+                保存模板
+              </button>
+            )}
             {onAdaptTemplate && (
               <button
                 className="sb-mini-btn sb-adapt-btn"

@@ -369,7 +369,10 @@ export default function TemplateModal({
 
   const myItems = useMemo(
     () =>
-      (templates || []).map((t) => {
+      // 未点击「保存模板」的草稿不进入模板库列表
+      (templates || [])
+        .filter((t) => t.builtin || !t.draft)
+        .map((t) => {
         const ds = getTemplateDataset(t)
         return {
           key: t.id,
@@ -385,6 +388,7 @@ export default function TemplateModal({
       }),
     [templates, activeId],
   )
+
 
   const activeTemplates = myItems.filter((x) => !x.trashed)
   const trashedItems = myItems.filter((x) => x.trashed)

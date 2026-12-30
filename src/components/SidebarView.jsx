@@ -20,6 +20,7 @@ export default function SidebarView({
   currentIndex,
   onSelectRecordIndex,
   pages,
+  previewScrollRef,
   previewZoom,
   setPreviewZoom,
   onFitZoom,
@@ -255,7 +256,7 @@ export default function SidebarView({
         )}
 
         <div className="sb-preview">
-          <div className="sb-preview-scroll">
+          <div className="sb-preview-scroll" ref={previewScrollRef}>
             {noRecords ? (
               <div className="data-empty-state">
                 <Icon name="database" size={26} />
@@ -296,14 +297,14 @@ export default function SidebarView({
           </div>
           <div className="sb-zoom-pill">
             <button
-              onClick={() => setPreviewZoom((z) => clamp(Math.round((z - 0.1) * 100) / 100, 0.3, 2))}
+              onClick={() => setPreviewZoom((z) => clamp(Math.round((z - 0.1) * 100) / 100, 0.2, 2))}
               title="缩小"
             >
               −
             </button>
             <span>{Math.round(previewZoom * 100)}%</span>
             <button
-              onClick={() => setPreviewZoom((z) => clamp(Math.round((z + 0.1) * 100) / 100, 0.3, 2))}
+              onClick={() => setPreviewZoom((z) => clamp(Math.round((z + 0.1) * 100) / 100, 0.2, 2))}
               title="放大"
             >
               +

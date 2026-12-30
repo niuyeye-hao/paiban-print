@@ -633,11 +633,15 @@ export default function App() {
   const viewportWidth = useViewportWidth()
   // 侧边栏占一半或大半都统一使用同一套侧栏排版，避免宽度变化时布局跳变
   const isNarrow = true
+  // 只有在真正窄的容器里才用抽屉；中/大容器左侧面板常驻，保持同一排版
+  const useLeftDrawer = viewportWidth < 700
   const [leftOpen, setLeftOpen] = useState(false)
   const [rightOpen, setRightOpen] = useState(false)
   const [leftCollapsed, setLeftCollapsed] = useState(false)
   const [pagePanelOpen, setPagePanelOpen] = useState(false)
   const [thumbHover, setThumbHover] = useState(null)
+  const previewScrollRef = useRef(null)
+  const [previewAvailWidth, setPreviewAvailWidth] = useState(0)
   const viewportRef = useRef(null)
   const canvasRef = useRef(null)
   const toastTimer = useRef(null)
@@ -2520,12 +2524,36 @@ export default function App() {
   const thumbPxH = (activeTemplate.page?.height || 297) * PX_PER_MM
   const popScale = Math.min(306 / thumbPxW, 420 / thumbPxH)
 
+  // 实测预览滚动区域可用宽度，避免用窗口宽度估算导致中/大容器里预览被裁切
+  useEffect(() => {
+    if (mode !== 'preview') return undefined
+    const el = previewScrollRef.current
+    if (!el) return undefined
+    const measure = () => {
+      const cs = window.getComputedStyle(el)
+      const padL = parseFloat(cs.paddingLeft) || 0
+      const padR = parseFloat(cs.paddingRight) || 0
+      const next = Math.max(0, el.clientWidth - padL - padR - 2)
+      setPreviewAvailWidth((prev) => (Math.abs(prev - next) > 1 ? Math.round(next) : prev))
+    }
+    measure()
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(measure) : null
+    if (ro) ro.observe(el)
+    window.addEventListener('resize', measure)
+    return () => {
+      if (ro) ro.disconnect()
+      window.removeEventListener('resize', measure)
+    }
+  }, [mode, isNarrow, doc.activeId, activeTemplate?.id, useLeftDrawer])
+
   const previewFit = useMemo(() => {
     if (!activeTemplate) return 1
     const pagePxW = activeTemplate.page.width * PX_PER_MM
-    const avail = Math.max(180, viewportWidth - (isNarrow ? 26 : 220))
-    return Math.round(Math.min(1, Math.max(0.25, avail / pagePxW)) * 100) / 100
-  }, [activeTemplate, viewportWidth, isNarrow])
+    const fallback = Math.max(180, viewportWidth - (useLeftDrawer ? 26 : 262 + 26))
+    const avail = previewAvailWidth || fallback
+    const fit = Math.floor(Math.min(1, avail / pagePxW) * 100) / 100
+    return Math.max(0.1, fit)
+  }, [activeTemplate, previewAvailWidth, viewportWidth, useLeftDrawer])
 
   const fitPreviewZoom = useCallback(() => setPreviewZoom(previewFit), [previewFit])
 
@@ -2540,8 +2568,7 @@ export default function App() {
   useEffect(() => {
     if (mode !== 'preview') return
     setPreviewZoom(previewFit)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mode, isNarrow, doc.activeId, activeTemplate.page.width])
+  }, [mode, isNarrow, doc.activeId, activeTemplate.page.width, activeTemplate.page.height, previewFit])
 
   return (
     <>
@@ -2670,7 +2697,7 @@ export default function App() {
         )}
 
         <div className="workspace">
-          {!isNarrow && leftCollapsed && mode === 'design' && (
+          {!useLeftDrawer && leftCollapsed && (
             <div className="left-rail">
               <button
                 className="icon-btn"
@@ -2683,9 +2710,9 @@ export default function App() {
           )}
 
           <div
-            className={`panel-slot left-slot ${isNarrow ? 'drawer' : ''} ${
-              isNarrow && leftOpen ? 'open' : ''
-            } ${!isNarrow && leftCollapsed ? 'collapsed' : ''}`}
+            className={`panel-slot left-slot ${useLeftDrawer ? 'drawer' : ''} ${
+              useLeftDrawer && leftOpen ? 'open' : ''
+            } ${!useLeftDrawer && leftCollapsed ? 'collapsed' : ''}`}
           >
             {!isNarrow && mode === 'preview' && (
               <TemplateRail
@@ -2721,7 +2748,7 @@ export default function App() {
                 onRefreshData={refreshData}
                 onOpenTemplates={() => setTemplateModalOpen(true)}
                 onCollapse={() => {
-                  if (isNarrow) setLeftOpen(false)
+                  if (useLeftDrawer) setLeftOpen(false)
                   else setLeftCollapsed(true)
                 }}
                 logoKey={doc.logoKey || DEFAULT_LOGO_KEY}
@@ -2738,7 +2765,7 @@ export default function App() {
             )}
           </div>
 
-          {isNarrow && (leftOpen || rightOpen) && (
+          {useLeftDrawer && (leftOpen || rightOpen) && (
             <div
               className="drawer-mask"
               onClick={() => {
@@ -3019,6 +3046,7 @@ export default function App() {
               currentIndex={safeIndex}
               onSelectRecordIndex={selectRecordIndex}
               pages={pages}
+              previewScrollRef={previewScrollRef}
               previewZoom={previewZoom}
               setPreviewZoom={setPreviewZoom}
               onFitZoom={fitPreviewZoom}
@@ -3032,6 +3060,7 @@ export default function App() {
               missingFields={missingFields}
               onOpenDrawer={() => {
                 setLeftOpen(true)
+                setLeftCollapsed(false)
                 setRightOpen(false)
               }}
               onOpenTemplates={() => setTemplateModalOpen(true)}

@@ -34,6 +34,7 @@ export default function SidebarView({
   missingFields,
   onOpenDrawer,
   onOpenTemplates,
+  onStartTour,
   onOpenSignFlow,
   onAdaptTemplate,
   profile,
@@ -101,7 +102,7 @@ export default function SidebarView({
   return (
     <main className="sb-view">
       <div className="sb-scroll">
-        <div className="sb-card sb-data-card">
+        <div className="sb-card sb-data-card" data-tour="data-card">
           <span className={`sb-card-icon ${data.error ? 'error' : ''}`}>
             <Icon name="database" size={16} />
           </span>
@@ -134,22 +135,33 @@ export default function SidebarView({
             </div>
           </div>
           <div className="sb-tpl-actions">
-            <button className="sb-mini-btn" onClick={onOpenTemplates}>
+            <button className="sb-mini-btn" data-tour="templates" onClick={onOpenTemplates}>
               切换模板
               <Icon name="chevronDown" size={11} />
             </button>
-            <button className="sb-mini-btn sb-edit-btn" onClick={onEdit}>
+            <button className="sb-mini-btn sb-edit-btn" data-tour="edit" onClick={onEdit}>
               <Icon name="edit" size={12} />
               编辑模板
             </button>
             {onOpenDrawer && (
               <button
                 className="sb-mini-btn"
+                data-tour="drawer"
                 onClick={onOpenDrawer}
                 title="打开左侧数据、组件与模块面板"
               >
                 <Icon name="database" size={12} />
                 数据组件
+              </button>
+            )}
+            {onStartTour && (
+              <button
+                className="sb-mini-btn sb-tour-btn"
+                onClick={onStartTour}
+                title="重新查看新手指引"
+              >
+                <Icon name="help" size={12} />
+                新手指引
               </button>
             )}
             {template.draft && onSaveTemplate && (
@@ -305,7 +317,7 @@ export default function SidebarView({
               ))
             )}
           </div>
-          <div className="sb-zoom-pill">
+          <div className="sb-zoom-pill" data-tour="zoom">
             <button
               onClick={() => setPreviewZoom((z) => clamp(Math.round((z - 0.1) * 100) / 100, 0.2, 2))}
               title="缩小"
@@ -375,7 +387,7 @@ export default function SidebarView({
                 )}
               </button>
             )}
-            <button className="btn btn-primary sb-main-btn" onClick={onPrint}>
+            <button className="btn btn-primary sb-main-btn" data-tour="print" onClick={onPrint}>
               打印
             </button>
             <button className="btn sb-main-btn" onClick={onDownload} disabled={pdfBusy}>

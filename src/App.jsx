@@ -15,6 +15,7 @@ import SignFlowModal from './components/SignFlowModal.jsx'
 import UserModal from './components/UserModal.jsx'
 import AdminConsole from './components/AdminConsole.jsx'
 import AuthGate from './components/AuthGate.jsx'
+import OnboardingTour, { hasSeenOnboarding } from './components/OnboardingTour.jsx'
 import PrintRoot, { Sheet, getRenderPages } from './components/PrintSheet.jsx'
 import Icon from './components/Icon.jsx'
 import {
@@ -516,6 +517,13 @@ export default function App() {
   const [usage, setUsage] = useState(loadUsage)
   const [auth, setAuth] = useState(loadAuth)
   const [showAuthGate, setShowAuthGate] = useState(() => isFeishuEnv() && !loadAuth())
+  const [tourOpen, setTourOpen] = useState(false)
+
+  useEffect(() => {
+    if (showAuthGate || hasSeenOnboarding()) return undefined
+    const timer = setTimeout(() => setTourOpen(true), 900)
+    return () => clearTimeout(timer)
+  }, [showAuthGate])
   const [adminConsoleOpen, setAdminConsoleOpen] = useState(false)
   const openTrackedRef = useRef(false)
 
@@ -3069,6 +3077,7 @@ export default function App() {
                 setRightOpen(false)
               }}
               onOpenTemplates={() => setTemplateModalOpen(true)}
+              onStartTour={() => setTourOpen(true)}
               onOpenSignFlow={() => setSignFlowOpen(true)}
               onAdaptTemplate={adaptActiveTemplate}
               profile={profile}
@@ -3372,6 +3381,8 @@ export default function App() {
           onToast={toast}
         />
       )}
+
+      {tourOpen && <OnboardingTour open={tourOpen} onClose={() => setTourOpen(false)} />}
 
       {toastMsg && (
         <div className="toast">

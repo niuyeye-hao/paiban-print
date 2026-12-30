@@ -863,14 +863,16 @@ export default function TemplateModal({
   )
 
   const renderReviewSection = () => {
-    if (!adminUnlocked) return null
+    const isAdminViewer = !!(profile?.isAdmin || profile?.isSuperAdmin)
+    if (!adminUnlocked || !isAdminViewer) return null
     return (
-      <section className="tm-review">
-        <div className="tm-review-head">
-          <div className="tm-review-title">
+      <section className={`tm-review ${pendingTeam.length ? '' : 'is-empty'}`}>
+        <div className="tm-review-line">
+          <span className="tm-review-title">
             待审核模板<em>{pendingTeam.length}</em>
-          </div>
-          <div className="tm-review-sub">审核通过后，企业成员即可在企业模板中查看和使用</div>
+          </span>
+          <span className="tm-review-sub">审核通过后，企业成员即可在企业模板中查看和使用</span>
+          {!pendingTeam.length && <span className="tm-review-none">暂无待审核模板</span>}
         </div>
         {pendingTeam.length ? (
           <div className="tm-review-list">
@@ -911,9 +913,7 @@ export default function TemplateModal({
               </div>
             ))}
           </div>
-        ) : (
-          <div className="tm-review-empty">暂无待审核模板</div>
-        )}
+        ) : null}
       </section>
     )
   }

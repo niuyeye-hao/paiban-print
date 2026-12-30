@@ -1,7 +1,16 @@
 import React, { useEffect, useRef } from 'react'
 import Icon from './Icon'
 
-export default function UserModal({ profile, onChangeProfile, usage, counts, onClose, onLogout, onToast }) {
+export default function UserModal({
+  profile,
+  onChangeProfile,
+  usage,
+  counts,
+  onClose,
+  onOpenAdminConsole,
+  onLogout,
+  onToast,
+}) {
   const fileRef = useRef(null)
 
   useEffect(() => {
@@ -33,8 +42,21 @@ export default function UserModal({ profile, onChangeProfile, usage, counts, onC
     reader.readAsDataURL(file)
   }
 
-  const displayName = '企业用户'
-  const initial = '企'
+  const isAdmin = !!profile?.isAdmin
+  const displayName = isAdmin ? '管理员' : '企业用户'
+  const initial = isAdmin ? '管' : '企'
+  const myId = profile?.uid || profile?.baseUserId || profile?.userId || ''
+  const copyId = () => {
+    if (!myId) return
+    try {
+      navigator.clipboard?.writeText(myId).then(
+        () => onToast?.('我的ID已复制'),
+        () => onToast?.('复制失败，请手动选择复制'),
+      )
+    } catch (e) {
+      onToast?.('复制失败，请手动选择复制')
+    }
+  }
 
   return (
     <div
@@ -82,8 +104,32 @@ export default function UserModal({ profile, onChangeProfile, usage, counts, onC
                 <span className="user-name-text">{displayName}</span>
               </div>
               <div className="user-tenant-text">我的租户：{profile?.company || '本企业'}</div>
+              <div className="user-id-row">
+                <span className="user-id-text" title={myId || '未获取到用户ID'}>
+                  我的ID：{myId || '未获取'}
+                </span>
+                {myId && (
+                  <button type="button" className="text-btn user-id-copy" onClick={copyId}>
+                    复制
+                  </button>
+                )}
+              </div>
             </div>
           </div>
+
+          {isAdmin && onOpenAdminConsole && (
+            <button
+              type="button"
+              className="btn btn-primary btn-block user-admin-entry"
+              onClick={() => {
+                onClose?.()
+                onOpenAdminConsole()
+              }}
+            >
+              <Icon name="settings" size={14} />
+              管理员后台
+            </button>
+          )}
 
           <div className="user-stats-title">使用统计</div>
           <div className="user-stats">

@@ -45,11 +45,11 @@ async function requestTeam(payload) {
   throw new Error(lastError || '企业模板服务不可用')
 }
 
-export async function fetchTeamTemplates(tenantKey, adminKey) {
-  return requestTeam({ action: 'list', tenantKey, adminKey: adminKey || '' })
+export async function fetchTeamTemplates(tenantKey, adminKey, userId) {
+  return requestTeam({ action: 'list', tenantKey, adminKey: adminKey || '', userId: userId || '' })
 }
 
-export async function publishTeamTemplate({ tenantKey, template, operator, category, adminKey }) {
+export async function publishTeamTemplate({ tenantKey, template, operator, category, adminKey, userId }) {
   return requestTeam({
     action: 'save',
     tenantKey,
@@ -59,10 +59,11 @@ export async function publishTeamTemplate({ tenantKey, template, operator, categ
     operator,
     category,
     adminKey: adminKey || '',
+    userId: userId || '',
   })
 }
 
-export async function reviewTeamTemplate({ tenantKey, id, decision, reason, adminKey }) {
+export async function reviewTeamTemplate({ tenantKey, id, decision, reason, adminKey, userId }) {
   return requestTeam({
     action: 'review',
     tenantKey,
@@ -70,6 +71,7 @@ export async function reviewTeamTemplate({ tenantKey, id, decision, reason, admi
     decision,
     reason: reason || '',
     adminKey: adminKey || '',
+    userId: userId || '',
   })
 }
 
@@ -81,6 +83,34 @@ export async function trackUsageEvent({ tenantKey, userKey, event }) {
   return requestTeam({ action: 'track', tenantKey, userKey, event })
 }
 
-export async function fetchUsageStats({ tenantKey, adminKey }) {
-  return requestTeam({ action: 'stats', tenantKey, adminKey })
+export async function fetchUsageStats({ tenantKey, adminKey, userId }) {
+  return requestTeam({ action: 'stats', tenantKey, adminKey: adminKey || '', userId: userId || '' })
+}
+
+export async function fetchAdminStatus({ tenantKey, userId }) {
+  return requestTeam({ action: 'adminStatus', tenantKey, userId: userId || '' })
+}
+
+export async function fetchAdminList({ tenantKey, userId, adminKey }) {
+  return requestTeam({ action: 'adminList', tenantKey, userId: userId || '', adminKey: adminKey || '' })
+}
+
+export async function addTeamAdmin({ tenantKey, userId, adminKey, targetUserId }) {
+  return requestTeam({
+    action: 'adminAdd',
+    tenantKey,
+    userId: userId || '',
+    adminKey: adminKey || '',
+    targetUserId,
+  })
+}
+
+export async function removeTeamAdmin({ tenantKey, userId, adminKey, targetUserId }) {
+  return requestTeam({
+    action: 'adminRemove',
+    tenantKey,
+    userId: userId || '',
+    adminKey: adminKey || '',
+    targetUserId,
+  })
 }

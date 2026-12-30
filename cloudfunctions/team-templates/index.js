@@ -1,6 +1,7 @@
 const COLLECTION = 'paiban_team_templates'
 const CATEGORY_COLLECTION = 'paiban_team_categories'
 const USAGE_COLLECTION = 'paiban_usage_daily'
+const ADMIN_COLLECTION = 'paiban_team_admins'
 const USAGE_FIELDS = { open: 'opens', print: 'prints', pdf: 'pdfs' }
 const DEFAULT_ALLOWED_TENANTS = '7615428792421223377,1acaf8ea56839c8d'
 const DEFAULT_ADMIN_KEY = 'dazu-admin'
@@ -144,10 +145,54 @@ exports.main = async (event) => {
     createErr =
       (await ensureCollection(db, COLLECTION)) ||
       (await ensureCollection(db, CATEGORY_COLLECTION)) ||
-      (await ensureCollection(db, USAGE_COLLECTION))
+      (await ensureCollection(db, USAGE_COLLECTION)) ||
+      (await ensureCollection(db, ADMIN_COLLECTION))
     const col = db.collection(COLLECTION)
     const catCol = db.collection(CATEGORY_COLLECTION)
+    const adminCol = db.collection(ADMIN_COLLECTION)
     const wrap = (obj) => (isWx ? { data: obj } : obj)
+    const envAdminIds = () =>
+      [
+        ...new Set(
+          String(process.env.TEAM_TEMPLATE_SUPER_ADMIN || '')
+            .split(',')
+            .map((s) => s.trim())
+            .filter(Boolean),
+        ),
+      ]
+    const isAdminById = async (id) => {
+      const uid = String(id || '').trim()
+      if (!uid) return false
+      if (envAdminIds().includes(uid)) return true
+      try {
+        const r = await adminCol.where({ tenantKey, userId: uid }).limit(1).get()
+        return !!(r.data && r.data.length)
+      } catch (e) {
+        return false
+      }
+    }
+    const registerAdmin = async (id, addedBy = '') => {
+      const uid = String(id || '').trim().slice(0, 80)
+      if (!uid) return false
+      if (envAdminIds().includes(uid)) return true
+      try {
+        const r = await adminCol.where({ tenantKey, userId: uid }).limit(1).get()
+        if (!r.data || !r.data.length) {
+          await adminCol.add(
+            wrap({
+              tenantKey,
+              userId: uid,
+              addedBy: String(addedBy || '').slice(0, 80),
+              createdAt: Date.now(),
+            }),
+          )
+        }
+        return true
+      } catch (e) {
+        return false
+      }
+    }
+    const isActorAdmin = async () => isAdmin(body.adminKey) || (await isAdminById(body.userId))
 
     if (action === 'list') {
       const res = await col.where({ tenantKey }).orderBy('updatedAt', 'desc').limit(200).get()
@@ -185,7 +230,9 @@ exports.main = async (event) => {
           }
         })
         .filter(Boolean)
-      const admin = isAdmin(body.adminKey)
+      const keyValid = isAdmin(body.adminKey)
+      if (keyValid && body.userId) await registerAdmin(body.userId, 'admin-key')
+      const admin = keyValid || (await isAdminById(body.userId))
       const templates = mapped.filter((item) => item.status === 'approved')
       const pending = admin ? mapped.filter((item) => item.status === 'pending') : []
       return response(200, {
@@ -213,7 +260,7 @@ exports.main = async (event) => {
       const templateId = String(body.id || template.id || '').trim() || `tpl_${Date.now()}`
       const name = String(body.name || template.name || '未命名模板').trim()
       const updatedBy = String(body.operator || '').trim() || '企业用户'
-      const admin = isAdmin(body.adminKey)
+      const admin = await isActorAdmin()
       const status = admin ? 'approved' : 'pending'
       const now = Date.now()
       const existing = await col.where({ tenantKey, templateId }).limit(1).get()
@@ -254,7 +301,8 @@ exports.main = async (event) => {
     }
 
     if (action === 'review') {
-      if (!isAdmin(body.adminKey)) return response(200, { ok: false, error: '管理员口令不正确' })
+      const actorAdmin = await isActorAdmin()
+      if (!actorAdmin) return response(200, { ok: false, error: '无管理员权限或管理员口令不正确' })
       const templateId = String(body.id || '').trim()
       if (!templateId) return response(200, { ok: false, error: '缺少待审核模板 id' })
       const decision = body.decision === 'approve' ? 'approve' : body.decision === 'reject' ? 'reject' : ''
@@ -294,7 +342,8 @@ exports.main = async (event) => {
     }
 
     if (action === 'stats') {
-      if (!isAdmin(body.adminKey)) return response(200, { ok: false, error: '管理员口令不正确' })
+      const actorAdmin = await isActorAdmin()
+      if (!actorAdmin) return response(200, { ok: false, error: '无管理员权限或管理员口令不正确' })
       const usageCol = db.collection(USAGE_COLLECTION)
       const usageRes = await usageCol.where({ tenantKey }).orderBy('date', 'desc').limit(1000).get()
       const docs = usageRes.data || []
@@ -362,6 +411,53 @@ exports.main = async (event) => {
           pendingCount,
         },
       })
+    }
+
+    if (action === 'adminStatus') {
+      const isAdminUser = await isActorAdmin()
+      return response(200, { ok: true, isAdmin: isAdminUser })
+    }
+
+    if (action === 'adminList') {
+      const actorAdmin = await isActorAdmin()
+      if (!actorAdmin) return response(200, { ok: false, error: '无管理员权限或管理员口令不正确' })
+      const res = await adminCol.where({ tenantKey }).orderBy('createdAt', 'desc').limit(200).get()
+      const admins = (res.data || []).map((doc) => ({
+        userId: doc.userId,
+        addedBy: doc.addedBy || '',
+        createdAt: doc.createdAt || 0,
+      }))
+      envAdminIds().forEach((id) => {
+        if (!admins.some((a) => a.userId === id)) {
+          admins.push({ userId: id, addedBy: '系统配置', createdAt: 0 })
+        }
+      })
+      return response(200, { ok: true, admins })
+    }
+
+    if (action === 'adminAdd') {
+      const actorAdmin = await isActorAdmin()
+      if (!actorAdmin) return response(200, { ok: false, error: '无管理员权限或管理员口令不正确' })
+      const targetUserId = String(body.targetUserId || '').trim().slice(0, 80)
+      if (!targetUserId) return response(200, { ok: false, error: '请输入要添加的用户ID' })
+      const okAdd = await registerAdmin(targetUserId, String(body.userId || '').trim() || 'admin')
+      if (!okAdd) return response(200, { ok: false, error: '添加管理员失败，请检查数据库集合是否可用' })
+      return response(200, { ok: true, targetUserId })
+    }
+
+    if (action === 'adminRemove') {
+      const actorAdmin = await isActorAdmin()
+      if (!actorAdmin) return response(200, { ok: false, error: '无管理员权限或管理员口令不正确' })
+      const targetUserId = String(body.targetUserId || '').trim().slice(0, 80)
+      if (!targetUserId) return response(200, { ok: false, error: '缺少要移除的用户ID' })
+      if (targetUserId === String(body.userId || '').trim()) {
+        return response(200, { ok: false, error: '不能移除当前管理员自己' })
+      }
+      if (envAdminIds().includes(targetUserId)) {
+        return response(200, { ok: false, error: '系统配置的管理员不可移除' })
+      }
+      await adminCol.where({ tenantKey, userId: targetUserId }).remove()
+      return response(200, { ok: true, targetUserId })
     }
 
     if (action === 'delete') {

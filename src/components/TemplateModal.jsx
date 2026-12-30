@@ -212,6 +212,7 @@ export default function TemplateModal({
   onExportTemplate,
   onCreateTemplate,
   profile,
+  onAdminChanged,
 }) {
   const [folder, setFolder] = useState('all')
   const [scenarioCat, setScenarioCat] = useState('all')
@@ -268,6 +269,8 @@ export default function TemplateModal({
     return ''
   }, [profile])
 
+  const myUserId = profile?.uid || profile?.baseUserId || profile?.userId || ''
+
   const loadTeamTemplates = useCallback(async (key = adminKey) => {
     if (!tenantKey) {
       setTeamStatus('error')
@@ -277,7 +280,7 @@ export default function TemplateModal({
     setTeamStatus('loading')
     setTeamError('')
     try {
-      const res = await fetchTeamTemplates(tenantKey, key)
+      const res = await fetchTeamTemplates(tenantKey, key, myUserId)
       const mapRow = (row, pending = false) => {
         if (!row?.template || !Array.isArray(row.template.elements)) return null
         const template = applyBrandLogoToTemplate(row.template, logoKey)
@@ -322,7 +325,7 @@ export default function TemplateModal({
       setTeamError(e?.message || '企业模板服务暂不可用')
       return null
     }
-  }, [tenantKey, logoKey, adminKey])
+  }, [tenantKey, logoKey, adminKey, myUserId])
 
   useEffect(() => {
     loadTeamTemplates(adminKey)
@@ -467,9 +470,10 @@ export default function TemplateModal({
       const res = await publishTeamTemplate({
         tenantKey,
         template: payload,
-        operator: '企业用户',
+        operator: profile?.isAdmin ? '管理员' : '企业用户',
         category,
         adminKey: adminUnlocked ? adminKey : '',
+        userId: myUserId,
       })
       if (res?.status === 'approved') {
         notify(`已发布「${publishTarget.name}」到企业模板（分类：${category}）`)
@@ -493,7 +497,7 @@ export default function TemplateModal({
       return
     }
     try {
-      const res = await fetchTeamTemplates(tenantKey, key)
+      const res = await fetchTeamTemplates(tenantKey, key, myUserId)
       if (!res.admin) {
         notify('管理员口令不正确')
         return
@@ -507,6 +511,7 @@ export default function TemplateModal({
       setAdminUnlocked(true)
       setAdminOpen(false)
       setAdminInput('')
+      onAdminChanged?.()
       notify('已进入管理员审核模式')
     } catch (e) {
       notify(e?.message || '管理员口令验证失败')
@@ -531,7 +536,7 @@ export default function TemplateModal({
     setStatsLoading(true)
     setStatsError('')
     try {
-      const res = await fetchUsageStats({ tenantKey, adminKey })
+      const res = await fetchUsageStats({ tenantKey, adminKey, userId: myUserId })
       setStats(res.stats || null)
     } catch (e) {
       setStatsError(e?.message || '数据中控台加载失败')
@@ -547,7 +552,7 @@ export default function TemplateModal({
   }
 
   const handleReview = async (item, decision) => {
-    if (!adminUnlocked || !adminKey) return
+    if (!adminUnlocked) return
     let reason = ''
     if (decision === 'reject') {
       reason = window.prompt(`驳回「${item.template.name}」，可填写驳回原因（可留空）`, '') ?? null
@@ -560,6 +565,7 @@ export default function TemplateModal({
         decision,
         reason,
         adminKey,
+        userId: myUserId,
       })
       notify(decision === 'approve' ? `已通过「${item.template.name}」，全员可见` : `已驳回「${item.template.name}」`)
       loadTeamTemplates(adminKey)
@@ -957,7 +963,7 @@ export default function TemplateModal({
               <Icon name="user" size={14} />
             </span>
             <div>
-              <div className="tm-side-user">企业用户</div>
+              <div className="tm-side-user">{profile?.isAdmin ? '管理员' : '企业用户'}</div>
               <div className="tm-side-plan">尊享版 · 已授权</div>
             </div>
           </div>
@@ -1008,9 +1014,11 @@ export default function TemplateModal({
                     <button type="button" className="btn btn-ghost btn-sm" onClick={openStats}>
                       数据中控台
                     </button>
-                    <button type="button" className="text-btn" onClick={exitAdmin}>
-                      退出管理
-                    </button>
+                    {!profile?.isAdmin && (
+                      <button type="button" className="text-btn" onClick={exitAdmin}>
+                        退出管理
+                      </button>
+                    )}
                   </div>
                 ) : (
                   <button

@@ -23,12 +23,15 @@ function resolveCompany(tenantKey, fallback) {
 export default function AuthGate({ onAuthed, onSkip }) {
   const [step] = useState('authorize')
   const [profile, setProfile] = useState(() => {
-    const next = { name: displayUserName(), avatar: '', company: '', tenantKey: '', userId: '', diag: '' }
+    const next = { name: displayUserName(), avatar: '', company: '', tenantKey: '', userId: '', baseUserId: '', uid: '', diag: '' }
     try {
       const saved = JSON.parse(localStorage.getItem('paiban.profile.v1') || 'null')
       if (saved?.avatar) next.avatar = saved.avatar
       if (saved?.company) next.company = saved.company
       if (saved?.tenantKey) next.tenantKey = saved.tenantKey
+      if (saved?.userId) next.userId = saved.userId
+      if (saved?.baseUserId) next.baseUserId = saved.baseUserId
+      if (saved?.uid) next.uid = saved.uid
     } catch (e) {
       // ignore
     }
@@ -77,6 +80,8 @@ export default function AuthGate({ onAuthed, onSkip }) {
           company: resolveCompany(info.tenantKey, info.company || p.company),
           tenantKey: info.tenantKey || p.tenantKey,
           userId: info.userId || p.userId,
+          baseUserId: info.baseUserId || p.baseUserId,
+          uid: info.baseUserId || info.userId || p.uid || '',
           authorized: info.authorized,
           remoteVerified: info.remoteVerified,
           diag: info.diag || p.diag,
@@ -99,6 +104,7 @@ export default function AuthGate({ onAuthed, onSkip }) {
       setBusy(false)
       const company = resolveCompany(profile.tenantKey, profile.company) || '当前飞书组织'
       const userName = displayUserName()
+      const uid = profile.baseUserId || profile.userId || profile.uid || ''
       const auth = {
         loggedIn: true,
         plan: 'team',
@@ -107,6 +113,8 @@ export default function AuthGate({ onAuthed, onSkip }) {
         userName,
         avatar: profile.avatar || '',
         userId: profile.userId || '',
+        baseUserId: profile.baseUserId || '',
+        uid,
         loggedAt: Date.now(),
         demo: !isFeishuEnv(),
       }
@@ -119,6 +127,9 @@ export default function AuthGate({ onAuthed, onSkip }) {
             avatar: profile.avatar || '',
             company,
             tenantKey: profile.tenantKey || '',
+            userId: profile.userId || '',
+            baseUserId: profile.baseUserId || '',
+            uid,
           }),
         )
       } catch (e) {

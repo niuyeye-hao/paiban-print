@@ -13,6 +13,7 @@ import CanvasPage from './components/CanvasPage.jsx'
 import SignaturePad from './components/SignaturePad.jsx'
 import SignFlowModal from './components/SignFlowModal.jsx'
 import UserModal from './components/UserModal.jsx'
+import AdminConsole from './components/AdminConsole.jsx'
 import AuthGate from './components/AuthGate.jsx'
 import PrintRoot, { Sheet, getRenderPages } from './components/PrintSheet.jsx'
 import Icon from './components/Icon.jsx'
@@ -24,7 +25,7 @@ import {
   applyBrandLogoToTemplates,
   getBrandLogo,
 } from './data/brand.js'
-import { trackUsageEvent } from './lib/teamTemplatesApi.js'
+import { trackUsageEvent, fetchAdminStatus } from './lib/teamTemplatesApi.js'
 import { SCENARIO_CATEGORIES } from './lib/scenarioTemplates.js'
 import { buildModuleElements, getModuleBounds } from './lib/modules.js'
 import { adaptTemplateToData } from './lib/adaptTemplate.js'
@@ -73,12 +74,17 @@ function loadProfile() {
         name: '企业用户',
         avatar: parsed.avatar || '',
         company: parsed.company || '',
+        tenantKey: parsed.tenantKey || '',
+        userId: parsed.userId || '',
+        baseUserId: parsed.baseUserId || '',
+        uid: parsed.uid || parsed.baseUserId || parsed.userId || '',
+        isAdmin: !!parsed.isAdmin,
       }
     }
   } catch (e) {
     // ignore
   }
-  return { name: '企业用户', avatar: '', company: '' }
+  return { name: '企业用户', avatar: '', company: '', tenantKey: '', userId: '', baseUserId: '', uid: '', isAdmin: false }
 }
 
 function loadUsage() {
@@ -496,6 +502,7 @@ export default function App() {
   const [usage, setUsage] = useState(loadUsage)
   const [auth, setAuth] = useState(loadAuth)
   const [showAuthGate, setShowAuthGate] = useState(() => isFeishuEnv() && !loadAuth())
+  const [adminConsoleOpen, setAdminConsoleOpen] = useState(false)
   const [hostSize, setHostSize] = useState(() => {
     try {
       return localStorage.getItem('paiban.hostSize.v1') || ''
@@ -548,6 +555,19 @@ export default function App() {
             next.tenantKey = tenantKey
             changed = true
           }
+          if (info.userId && p.userId !== info.userId) {
+            next.userId = info.userId
+            changed = true
+          }
+          if (info.baseUserId && p.baseUserId !== info.baseUserId) {
+            next.baseUserId = info.baseUserId
+            changed = true
+          }
+          const nextUid = info.baseUserId || info.userId || p.uid || ''
+          if (nextUid && p.uid !== nextUid) {
+            next.uid = nextUid
+            changed = true
+          }
           if (resolvedCompany && p.company !== resolvedCompany) {
             next.company = mappedCompany || (p.company && p.company !== '当前飞书组织' ? p.company : resolvedCompany)
             changed = true
@@ -577,6 +597,33 @@ export default function App() {
       cancelled = true
     }
   }, [])
+  const refreshAdminStatus = useCallback(async () => {
+    if (!isFeishuEnv()) return
+    const tk = profile.tenantKey || auth?.tenantKey || ''
+    const uid = profile.uid || profile.baseUserId || profile.userId || ''
+    if (!tk || !uid) return
+    try {
+      const res = await fetchAdminStatus({ tenantKey: String(tk), userId: String(uid) })
+      const nextAdmin = !!res?.isAdmin
+      setProfile((p) => {
+        if (!!p.isAdmin === nextAdmin) return p
+        const next = { ...p, isAdmin: nextAdmin }
+        try {
+          localStorage.setItem(PROFILE_KEY, JSON.stringify(next))
+        } catch (e) {
+          // ignore
+        }
+        return next
+      })
+    } catch (e) {
+      // ignore
+    }
+  }, [profile.tenantKey, profile.uid, profile.baseUserId, profile.userId, auth?.tenantKey])
+
+  useEffect(() => {
+    refreshAdminStatus()
+  }, [refreshAdminStatus])
+
   const [zoom, setZoom] = useState(0.9)
   const [previewZoom, setPreviewZoom] = useState(0.9)
   const [toastMsg, setToastMsg] = useState('')
@@ -2501,6 +2548,9 @@ export default function App() {
                 avatar: next.avatar || p.avatar,
                 company: next.tenantName || p.company,
                 tenantKey: next.tenantKey || p.tenantKey,
+                userId: next.userId || p.userId || '',
+                baseUserId: next.baseUserId || p.baseUserId || '',
+                uid: next.uid || next.baseUserId || next.userId || p.uid || '',
               }
               try {
                 localStorage.setItem(PROFILE_KEY, JSON.stringify(nextProfile))
@@ -3201,6 +3251,7 @@ export default function App() {
           onPurgeTemplate={purgeTemplate}
           onExportTemplate={exportTemplateById}
           onToast={toast}
+          onAdminChanged={refreshAdminStatus}
           logoKey={doc.logoKey || DEFAULT_LOGO_KEY}
           sealImage={doc.sealImage || ''}
           onToggleLockTemplate={toggleTemplateLockById}
@@ -3262,7 +3313,20 @@ export default function App() {
             records: records.length,
           }}
           onClose={() => setUserModalOpen(false)}
+          onOpenAdminConsole={() => {
+            setUserModalOpen(false)
+            setAdminConsoleOpen(true)
+          }}
           onLogout={handleLogout}
+          onToast={toast}
+        />
+      )}
+
+      {adminConsoleOpen && (
+        <AdminConsole
+          profile={profile}
+          tenantKey={profile.tenantKey || auth?.tenantKey || ''}
+          onClose={() => setAdminConsoleOpen(false)}
           onToast={toast}
         />
       )}

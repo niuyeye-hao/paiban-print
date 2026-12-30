@@ -39,9 +39,8 @@ export default function SidebarView({
   onOpenUser,
   onEdit,
   onPrint,
-  hostSize,
-  onCycleHostSize,
   onDownload,
+  onDownloadZip,
   onArchivePdf,
   archiveFields = [],
   archiveField = '',
@@ -346,20 +345,17 @@ export default function SidebarView({
                 title="个人中心 · 使用统计"
               >
                 {profile?.avatar ? (
-                  <img src={profile.avatar} alt={profile?.name || '用户'} />
+                  <img
+                    src={profile.avatar}
+                    alt={profile?.isSuperAdmin ? '高级管理员' : profile?.isAdmin ? '管理员' : '企业用户'}
+                  />
                 ) : (
-                  <span>{(profile?.name || '企业用户').trim().slice(0, 1)}</span>
+                  <span>{profile?.isSuperAdmin ? '高' : profile?.isAdmin ? '管' : '企'}</span>
                 )}
               </button>
             )}
-            <button
-              type="button"
-              className="btn btn-primary sb-main-btn sb-size-btn"
-              onClick={onCycleHostSize}
-              title="点击切换插件侧栏宽度（大 / 中 / 小）"
-            >
-              <Icon name="resize" size={14} />
-              {hostSize ? `侧栏${hostSize === 'large' ? '大' : hostSize === 'medium' ? '中' : '小'}` : '调整侧栏'}
+            <button className="btn btn-primary sb-main-btn" onClick={onPrint}>
+              打印
             </button>
             <button className="btn sb-main-btn" onClick={onDownload} disabled={pdfBusy}>
               {pdfBusy ? '生成中…' : '下载 PDF'}
@@ -374,14 +370,6 @@ export default function SidebarView({
                   <button
                     onClick={() => {
                       setMenuOpen(false)
-                      onPrint?.()
-                    }}
-                  >
-                    打印
-                  </button>
-                  <button
-                    onClick={() => {
-                      setMenuOpen(false)
                       onExportTemplate?.()
                     }}
                   >
@@ -390,10 +378,10 @@ export default function SidebarView({
                   <button
                     onClick={() => {
                       setMenuOpen(false)
-                      onDownload?.()
+                      onDownloadZip?.()
                     }}
                   >
-                    另存为 PDF
+                    导出压缩包
                   </button>
                 </div>
               )}

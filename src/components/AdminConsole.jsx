@@ -4,6 +4,7 @@ import { addTeamAdmin, fetchAdminList, fetchUsageStats, removeTeamAdmin } from '
 
 export default function AdminConsole({ profile, tenantKey, onClose, onToast }) {
   const userId = profile?.uid || profile?.baseUserId || profile?.userId || ''
+  const isSuperAdmin = !!profile?.isSuperAdmin
   const adminKey = (() => {
     try {
       return localStorage.getItem('paiban.team.adminKey.v1') || ''
@@ -29,7 +30,7 @@ export default function AdminConsole({ profile, tenantKey, onClose, onToast }) {
     try {
       const [statRes, adminRes] = await Promise.all([
         fetchUsageStats({ tenantKey, userId, adminKey }),
-        fetchAdminList({ tenantKey, userId, adminKey }),
+        isSuperAdmin ? fetchAdminList({ tenantKey, userId, adminKey }) : Promise.resolve({ admins: [] }),
       ])
       setStats(statRes.stats || null)
       setAdmins(adminRes.admins || [])
@@ -38,7 +39,7 @@ export default function AdminConsole({ profile, tenantKey, onClose, onToast }) {
     } finally {
       setLoading(false)
     }
-  }, [tenantKey, userId, adminKey])
+  }, [tenantKey, userId, adminKey, isSuperAdmin])
 
   useEffect(() => {
     load()
@@ -176,60 +177,64 @@ export default function AdminConsole({ profile, tenantKey, onClose, onToast }) {
                 )}
               </section>
 
-              <section className="admin-console-section">
-                <div className="tm-stats-table-title">管理员管理</div>
-                <div className="admin-add-row">
-                  <input
-                    className="text-input"
-                    type="text"
-                    placeholder="输入对方的用户ID（个人中心可查看）"
-                    value={input}
-                    onChange={(e) => setInput(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') handleAdd()
-                    }}
-                  />
-                  <button type="button" className="btn btn-primary btn-sm" onClick={handleAdd} disabled={busy}>
-                    {busy ? '处理中…' : '添加管理员'}
-                  </button>
-                </div>
-                <div className="admin-list">
-                  {admins.length ? (
-                    admins.map((a) => (
-                      <div className="admin-item" key={a.userId}>
-                        <div className="admin-item-main">
-                          <span className="admin-item-id" title={a.userId}>
-                            {a.userId}
-                          </span>
-                          <span className="admin-item-meta">
-                            {a.userId === userId
-                              ? '我'
-                              : a.addedBy === '系统配置'
-                                ? '系统配置'
-                                : a.addedBy === 'admin-key'
-                                  ? '由管理员口令创建'
-                                  : '由管理员添加'}
-                          </span>
+              {isSuperAdmin ? (
+                <section className="admin-console-section">
+                  <div className="tm-stats-table-title">管理员管理</div>
+                  <div className="admin-add-row">
+                    <input
+                      className="text-input"
+                      type="text"
+                      placeholder="输入对方的用户ID（个人中心可查看）"
+                      value={input}
+                      onChange={(e) => setInput(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') handleAdd()
+                      }}
+                    />
+                    <button type="button" className="btn btn-primary btn-sm" onClick={handleAdd} disabled={busy}>
+                      {busy ? '处理中…' : '添加管理员'}
+                    </button>
+                  </div>
+                  <div className="admin-list">
+                    {admins.length ? (
+                      admins.map((a) => (
+                        <div className="admin-item" key={a.userId}>
+                          <div className="admin-item-main">
+                            <span className="admin-item-id" title={a.userId}>
+                              {a.userId}
+                            </span>
+                            <span className="admin-item-meta">
+                              {a.isSuper
+                                ? '高级管理员'
+                                : a.userId === userId
+                                  ? '我'
+                                  : a.addedBy === '系统配置'
+                                    ? '系统配置'
+                                    : '由高级管理员添加'}
+                            </span>
+                          </div>
+                          {!a.isSuper && a.userId !== userId && (
+                            <button
+                              type="button"
+                              className="text-btn admin-remove-btn"
+                              onClick={() => handleRemove(a.userId)}
+                            >
+                              移除
+                            </button>
+                          )}
                         </div>
-                        {a.userId !== userId && a.addedBy !== '系统配置' && (
-                          <button
-                            type="button"
-                            className="text-btn admin-remove-btn"
-                            onClick={() => handleRemove(a.userId)}
-                          >
-                            移除
-                          </button>
-                        )}
-                      </div>
-                    ))
-                  ) : (
-                    <div className="tm-review-empty">暂无其他管理员</div>
-                  )}
-                </div>
-                <div className="tm-stats-note">
-                  对方在个人中心复制「我的ID」发给你；添加后对方重新打开插件，顶部会显示「管理员」并出现管理员后台入口。
-                </div>
-              </section>
+                      ))
+                    ) : (
+                      <div className="tm-review-empty">暂无其他管理员</div>
+                    )}
+                  </div>
+                  <div className="tm-stats-note">
+                    仅高级管理员可添加或移除管理员；对方在个人中心复制「我的ID」发给你，添加后重新打开插件生效。
+                  </div>
+                </section>
+              ) : (
+                <div className="tm-stats-note">仅高级管理员可以添加或移除管理员。</div>
+              )}
             </>
           )}
         </div>

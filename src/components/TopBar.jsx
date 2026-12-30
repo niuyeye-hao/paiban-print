@@ -225,13 +225,19 @@ export default function TopBar({
             title="个人中心 · 使用统计"
           >
             {profile?.avatar ? (
-              <img className="tb-user-avatar" src={profile.avatar} alt={profile?.isAdmin ? '管理员' : '企业用户'} />
+              <img
+                className="tb-user-avatar"
+                src={profile.avatar}
+                alt={profile?.isSuperAdmin ? '高级管理员' : profile?.isAdmin ? '管理员' : '企业用户'}
+              />
             ) : (
               <span className="tb-user-avatar tb-user-avatar-fallback">
-                {profile?.isAdmin ? '管' : '企'}
+                {profile?.isSuperAdmin ? '高' : profile?.isAdmin ? '管' : '企'}
               </span>
             )}
-            <span className="tb-user-name">{profile?.isAdmin ? '管理员' : '企业用户'}</span>
+            <span className="tb-user-name">
+              {profile?.isSuperAdmin ? '高级管理员' : profile?.isAdmin ? '管理员' : '企业用户'}
+            </span>
           </button>
         )}
         {isNarrow && mode === 'design' && (

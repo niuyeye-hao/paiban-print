@@ -1,5 +1,6 @@
 import React, { useEffect, useRef } from 'react'
 import Icon from './Icon'
+import { copyText } from '../lib/utils'
 
 export default function UserModal({
   profile,
@@ -43,19 +44,14 @@ export default function UserModal({
   }
 
   const isAdmin = !!profile?.isAdmin
-  const displayName = isAdmin ? '管理员' : '企业用户'
-  const initial = isAdmin ? '管' : '企'
+  const isSuperAdmin = !!profile?.isSuperAdmin
+  const displayName = isSuperAdmin ? '高级管理员' : isAdmin ? '管理员' : '企业用户'
+  const initial = isSuperAdmin ? '高' : isAdmin ? '管' : '企'
   const myId = profile?.uid || profile?.baseUserId || profile?.userId || ''
-  const copyId = () => {
+  const copyId = async () => {
     if (!myId) return
-    try {
-      navigator.clipboard?.writeText(myId).then(
-        () => onToast?.('我的ID已复制'),
-        () => onToast?.('复制失败，请手动选择复制'),
-      )
-    } catch (e) {
-      onToast?.('复制失败，请手动选择复制')
-    }
+    const ok = await copyText(myId)
+    onToast?.(ok ? '我的ID已复制' : '复制失败，请手动选择复制')
   }
 
   return (

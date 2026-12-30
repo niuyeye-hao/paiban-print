@@ -20,6 +20,38 @@ export function clamp(v, min, max) {
   return Math.min(max, Math.max(min, v))
 }
 
+/** 兼容飞书插件 iframe / 非 HTTPS 环境的复制文本 */
+export async function copyText(value) {
+  const text = String(value ?? '')
+  if (!text) return false
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text)
+      return true
+    }
+  } catch (e) {
+    // 继续尝试降级方案
+  }
+  try {
+    const ta = document.createElement('textarea')
+    ta.value = text
+    ta.setAttribute('readonly', '')
+    ta.style.position = 'fixed'
+    ta.style.top = '-9999px'
+    ta.style.left = '-9999px'
+    ta.style.opacity = '0'
+    document.body.appendChild(ta)
+    ta.focus()
+    ta.select()
+    ta.setSelectionRange(0, ta.value.length)
+    const ok = document.execCommand('copy')
+    document.body.removeChild(ta)
+    return ok
+  } catch (e) {
+    return false
+  }
+}
+
 export function round(v, step = 0.5) {
   return Math.round(v / step) * step
 }

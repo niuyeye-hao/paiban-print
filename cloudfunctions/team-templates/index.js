@@ -5,6 +5,8 @@ const ADMIN_COLLECTION = 'paiban_team_admins'
 const USAGE_FIELDS = { open: 'opens', print: 'prints', pdf: 'pdfs' }
 const DEFAULT_ALLOWED_TENANTS = '7615428792421223377,1acaf8ea56839c8d'
 const DEFAULT_ADMIN_KEY = 'dazu-admin'
+const DEFAULT_CATEGORY = '大族机床'
+const DEFAULT_SUPER_ADMIN_ID = 'ou_9dd6e0349799e78449f0ba50bce0c3c1'
 const MAX_PAYLOAD_BYTES = 5 * 1024 * 1024
 
 let cachedCloud = null
@@ -153,17 +155,22 @@ exports.main = async (event) => {
     const wrap = (obj) => (isWx ? { data: obj } : obj)
     const envAdminIds = () =>
       [
-        ...new Set(
-          String(process.env.TEAM_TEMPLATE_SUPER_ADMIN || '')
+        ...new Set([
+          DEFAULT_SUPER_ADMIN_ID,
+          ...String(process.env.TEAM_TEMPLATE_SUPER_ADMIN || '')
             .split(',')
             .map((s) => s.trim())
             .filter(Boolean),
-        ),
+        ]),
       ]
+    const isSuperAdminById = (id) => {
+      const uid = String(id || '').trim()
+      return !!uid && envAdminIds().includes(uid)
+    }
     const isAdminById = async (id) => {
       const uid = String(id || '').trim()
       if (!uid) return false
-      if (envAdminIds().includes(uid)) return true
+      if (isSuperAdminById(uid)) return true
       try {
         const r = await adminCol.where({ tenantKey, userId: uid }).limit(1).get()
         return !!(r.data && r.data.length)
@@ -197,12 +204,12 @@ exports.main = async (event) => {
     if (action === 'list') {
       const res = await col.where({ tenantKey }).orderBy('updatedAt', 'desc').limit(200).get()
       const docs = res.data || []
-      const categoriesSet = new Set()
+      const categoriesSet = new Set([DEFAULT_CATEGORY])
       try {
         const catRes = await catCol.where({ tenantKey }).limit(200).get()
         ;(catRes.data || []).forEach((doc) => {
           const c = normalizeCategory(doc.name)
-          if (c) categoriesSet.add(c)
+          if (c && c !== '未分类') categoriesSet.add(c)
         })
       } catch (e) {
         // 分类集合读取失败时，仍按模板中的分类返回
@@ -216,7 +223,8 @@ exports.main = async (event) => {
             template = null
           }
           if (!template || !Array.isArray(template.elements)) return null
-          const category = normalizeCategory(doc.category) || '未分类'
+          const rawCategory = normalizeCategory(doc.category)
+          const category = !rawCategory || rawCategory === '未分类' ? DEFAULT_CATEGORY : rawCategory
           categoriesSet.add(category)
           return {
             id: doc.templateId,
@@ -231,7 +239,6 @@ exports.main = async (event) => {
         })
         .filter(Boolean)
       const keyValid = isAdmin(body.adminKey)
-      if (keyValid && body.userId) await registerAdmin(body.userId, 'admin-key')
       const admin = keyValid || (await isAdminById(body.userId))
       const templates = mapped.filter((item) => item.status === 'approved')
       const pending = admin ? mapped.filter((item) => item.status === 'pending') : []
@@ -241,6 +248,7 @@ exports.main = async (event) => {
         pending,
         categories: [...categoriesSet].filter(Boolean),
         admin,
+        superAdmin: isSuperAdminById(body.userId),
       })
     }
 
@@ -415,29 +423,36 @@ exports.main = async (event) => {
 
     if (action === 'adminStatus') {
       const isAdminUser = await isActorAdmin()
-      return response(200, { ok: true, isAdmin: isAdminUser })
+      return response(200, {
+        ok: true,
+        isAdmin: isAdminUser,
+        isSuperAdmin: isSuperAdminById(body.userId),
+      })
     }
 
     if (action === 'adminList') {
-      const actorAdmin = await isActorAdmin()
-      if (!actorAdmin) return response(200, { ok: false, error: '无管理员权限或管理员口令不正确' })
+      if (!isSuperAdminById(body.userId)) {
+        return response(200, { ok: true, admins: [], canManage: false })
+      }
       const res = await adminCol.where({ tenantKey }).orderBy('createdAt', 'desc').limit(200).get()
       const admins = (res.data || []).map((doc) => ({
         userId: doc.userId,
         addedBy: doc.addedBy || '',
         createdAt: doc.createdAt || 0,
+        isSuper: isSuperAdminById(doc.userId),
       }))
       envAdminIds().forEach((id) => {
         if (!admins.some((a) => a.userId === id)) {
-          admins.push({ userId: id, addedBy: '系统配置', createdAt: 0 })
+          admins.push({ userId: id, addedBy: '系统配置', createdAt: 0, isSuper: true })
         }
       })
-      return response(200, { ok: true, admins })
+      return response(200, { ok: true, admins, canManage: true })
     }
 
     if (action === 'adminAdd') {
-      const actorAdmin = await isActorAdmin()
-      if (!actorAdmin) return response(200, { ok: false, error: '无管理员权限或管理员口令不正确' })
+      if (!isSuperAdminById(body.userId)) {
+        return response(200, { ok: false, error: '仅高级管理员可以添加管理员' })
+      }
       const targetUserId = String(body.targetUserId || '').trim().slice(0, 80)
       if (!targetUserId) return response(200, { ok: false, error: '请输入要添加的用户ID' })
       const okAdd = await registerAdmin(targetUserId, String(body.userId || '').trim() || 'admin')
@@ -446,15 +461,16 @@ exports.main = async (event) => {
     }
 
     if (action === 'adminRemove') {
-      const actorAdmin = await isActorAdmin()
-      if (!actorAdmin) return response(200, { ok: false, error: '无管理员权限或管理员口令不正确' })
+      if (!isSuperAdminById(body.userId)) {
+        return response(200, { ok: false, error: '仅高级管理员可以移除管理员' })
+      }
       const targetUserId = String(body.targetUserId || '').trim().slice(0, 80)
       if (!targetUserId) return response(200, { ok: false, error: '缺少要移除的用户ID' })
       if (targetUserId === String(body.userId || '').trim()) {
         return response(200, { ok: false, error: '不能移除当前管理员自己' })
       }
-      if (envAdminIds().includes(targetUserId)) {
-        return response(200, { ok: false, error: '系统配置的管理员不可移除' })
+      if (isSuperAdminById(targetUserId)) {
+        return response(200, { ok: false, error: '高级管理员不可移除' })
       }
       await adminCol.where({ tenantKey, userId: targetUserId }).remove()
       return response(200, { ok: true, targetUserId })

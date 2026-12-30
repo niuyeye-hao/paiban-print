@@ -35,7 +35,6 @@ import { TEXT_STYLE, PAGE_PRESETS, buildBlankTemplate, builtinTemplates, makeEle
 import { clamp, deepClone, downloadJson, recordLabel, round, sigKeyOf, uid } from './lib/utils.js'
 import {
   isFeishuEnv,
-  setFeishuContainerSize,
   loadFeishuTable,
   watchFeishuEvents,
   getFeishuSelectedRecordIds,
@@ -47,6 +46,7 @@ import {
   uploadFileToRecord,
 } from './lib/feishu.js'
 import { downloadBlob, exportPagesToPdfBlob, renderPagesToPng } from './lib/pdf.js'
+import { createZipBlob } from './lib/zip.js'
 import { fetchSignedPdfBlob, publishAutomationTemplate } from './lib/signApi.js'
 
 const STORAGE_KEY = 'paiban.print.templates.v1'
@@ -79,12 +79,23 @@ function loadProfile() {
         baseUserId: parsed.baseUserId || '',
         uid: parsed.uid || parsed.baseUserId || parsed.userId || '',
         isAdmin: !!parsed.isAdmin,
+        isSuperAdmin: !!parsed.isSuperAdmin,
       }
     }
   } catch (e) {
     // ignore
   }
-  return { name: '企业用户', avatar: '', company: '', tenantKey: '', userId: '', baseUserId: '', uid: '', isAdmin: false }
+  return {
+    name: '企业用户',
+    avatar: '',
+    company: '',
+    tenantKey: '',
+    userId: '',
+    baseUserId: '',
+    uid: '',
+    isAdmin: false,
+    isSuperAdmin: false,
+  }
 }
 
 function loadUsage() {
@@ -121,8 +132,6 @@ function analyticsUserKey() {
     return 'anonymous'
   }
 }
-
-const HOST_SIZE_LABELS = { small: '小', medium: '中', large: '大' }
 
 function collectTemplateFields(template) {
   const names = new Set()
@@ -503,13 +512,6 @@ export default function App() {
   const [auth, setAuth] = useState(loadAuth)
   const [showAuthGate, setShowAuthGate] = useState(() => isFeishuEnv() && !loadAuth())
   const [adminConsoleOpen, setAdminConsoleOpen] = useState(false)
-  const [hostSize, setHostSize] = useState(() => {
-    try {
-      return localStorage.getItem('paiban.hostSize.v1') || ''
-    } catch (e) {
-      return ''
-    }
-  })
   const openTrackedRef = useRef(false)
 
   const trackUsage = useCallback(
@@ -605,9 +607,10 @@ export default function App() {
     try {
       const res = await fetchAdminStatus({ tenantKey: String(tk), userId: String(uid) })
       const nextAdmin = !!res?.isAdmin
+      const nextSuperAdmin = !!res?.isSuperAdmin
       setProfile((p) => {
-        if (!!p.isAdmin === nextAdmin) return p
-        const next = { ...p, isAdmin: nextAdmin }
+        if (!!p.isAdmin === nextAdmin && !!p.isSuperAdmin === nextSuperAdmin) return p
+        const next = { ...p, isAdmin: nextAdmin, isSuperAdmin: nextSuperAdmin }
         try {
           localStorage.setItem(PROFILE_KEY, JSON.stringify(next))
         } catch (e) {
@@ -628,7 +631,8 @@ export default function App() {
   const [previewZoom, setPreviewZoom] = useState(0.9)
   const [toastMsg, setToastMsg] = useState('')
   const viewportWidth = useViewportWidth()
-  const isNarrow = !isFeishuEnv() || viewportWidth <= 1120
+  // 侧边栏占一半或大半都统一使用同一套侧栏排版，避免宽度变化时布局跳变
+  const isNarrow = true
   const [leftOpen, setLeftOpen] = useState(false)
   const [rightOpen, setRightOpen] = useState(false)
   const [leftCollapsed, setLeftCollapsed] = useState(false)
@@ -650,27 +654,6 @@ export default function App() {
     clearTimeout(toastTimer.current)
     toastTimer.current = setTimeout(() => setToastMsg(''), 2400)
   }, [])
-
-  const cycleHostSize = useCallback(async () => {
-    if (!isFeishuEnv()) {
-      toast('仅飞书多维表格插件内支持调整侧栏宽度')
-      return
-    }
-    const order = ['large', 'medium', 'small']
-    const next = order[(order.indexOf(hostSize) + 1) % order.length]
-    const ok = await setFeishuContainerSize(next)
-    if (!ok) {
-      toast('当前飞书版本不支持按钮调整侧栏，请拖动侧栏边缘')
-      return
-    }
-    setHostSize(next)
-    try {
-      localStorage.setItem('paiban.hostSize.v1', next)
-    } catch (e) {
-      // ignore
-    }
-    toast(`侧栏宽度已切换为${HOST_SIZE_LABELS[next]}号`)
-  }, [hostSize, toast])
 
   const applyDemoDataset = useCallback((tplOrKey) => {
     const ds =
@@ -2305,6 +2288,32 @@ export default function App() {
     }
   }, [pdfBusy, mode, activeTemplate, bumpUsage, toast, trackUsage])
 
+  const handleDownloadZip = useCallback(async () => {
+    if (pdfBusy) return
+    setPdfBusy(true)
+    try {
+      if (mode !== 'preview') {
+        setMode('preview')
+        await new Promise((r) => setTimeout(r, 380))
+      }
+      const { blobs } = await renderPagesToPng({})
+      const baseName = (activeTemplate?.name || '大族智排').replace(/[\\/:*?"<>|]/g, '_')
+      const files = blobs.map((blob, i) => ({
+        name: blobs.length > 1 ? `${baseName}-${i + 1}.png` : `${baseName}.png`,
+        blob,
+      }))
+      const zip = await createZipBlob(files)
+      downloadBlob(zip, `${baseName}.zip`)
+      bumpUsage('downloads', 1)
+      trackUsage('pdf')
+      toast(`已生成压缩包（${blobs.length} 张图片）并开始下载`)
+    } catch (e) {
+      toast(`生成压缩包失败：${e?.message || e}`)
+    } finally {
+      setPdfBusy(false)
+    }
+  }, [pdfBusy, mode, activeTemplate, bumpUsage, toast, trackUsage])
+
   const handleArchivePdf = useCallback(async () => {
     if (pdfBusy) return
     if (data.source !== 'feishu') {
@@ -3038,9 +3047,8 @@ export default function App() {
                 setRightOpen(false)
               }}
               onPrint={handlePrint}
-              hostSize={hostSize}
-              onCycleHostSize={cycleHostSize}
               onDownload={handleDownload}
+              onDownloadZip={handleDownloadZip}
               onArchivePdf={handleArchivePdf}
               archiveFields={archiveFields}
               archiveField={archiveField}

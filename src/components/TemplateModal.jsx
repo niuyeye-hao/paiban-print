@@ -9,6 +9,13 @@ import { convertPdfFileToTemplate } from '../lib/pdfToTemplate'
 import { APP_NAME, APP_VERSION } from '../lib/appInfo'
 
 const PX_PER_MM = 96 / 25.4
+const DEFAULT_TEAM_CATEGORY = '大族机床'
+
+function userRoleLabel(profile) {
+  if (profile?.isSuperAdmin) return '高级管理员'
+  if (profile?.isAdmin) return '管理员'
+  return '企业用户'
+}
 
 const TYPE_LABEL = {
   online: '在线排版',
@@ -288,7 +295,8 @@ export default function TemplateModal({
         template.name = row.name || template.name || '企业模板'
         template.builtin = false
         const ds = getTemplateDataset(template)
-        const teamCategory = row.category || '未分类'
+        const teamCategory =
+          !row.category || row.category === '未分类' ? DEFAULT_TEAM_CATEGORY : row.category
         return {
           key: `team:${row.id}`,
           remoteId: row.id,
@@ -307,6 +315,7 @@ export default function TemplateModal({
       const pendingRows = (res.pending || []).map((row) => mapRow(row, true)).filter(Boolean)
       const cats = [
         ...new Set([
+          DEFAULT_TEAM_CATEGORY,
           ...(res.categories || []),
           ...rows.map((r) => r.teamCategory),
           ...pendingRows.map((r) => r.teamCategory),
@@ -391,7 +400,7 @@ export default function TemplateModal({
       if (!counts.has(c)) counts.set(c, 0)
     })
     enterpriseItems.forEach((item) => {
-      const c = item.teamCategory || '未分类'
+      const c = item.teamCategory || DEFAULT_TEAM_CATEGORY
       counts.set(c, (counts.get(c) || 0) + 1)
     })
     return [...counts.entries()].map(([label, count]) => ({ label, count }))
@@ -401,9 +410,12 @@ export default function TemplateModal({
     () =>
       [
         ...new Set(
-          [...teamCategories, ...teamRows.map((r) => r.teamCategory), ...pendingTeam.map((r) => r.teamCategory)].filter(
-            (c) => c && c !== '未分类',
-          ),
+          [
+            DEFAULT_TEAM_CATEGORY,
+            ...teamCategories,
+            ...teamRows.map((r) => r.teamCategory),
+            ...pendingTeam.map((r) => r.teamCategory),
+          ].filter((c) => c && c !== '未分类'),
         ),
       ],
     [teamCategories, teamRows, pendingTeam],
@@ -423,7 +435,7 @@ export default function TemplateModal({
     else if (folder === 'enterprise') {
       list = enterpriseItems
       if (enterpriseCat !== 'all') {
-        list = list.filter((x) => (x.teamCategory || '未分类') === enterpriseCat)
+        list = list.filter((x) => (x.teamCategory || DEFAULT_TEAM_CATEGORY) === enterpriseCat)
       }
     } else if (folder === 'trash') list = trashedItems
     return list.filter(matchQuery)
@@ -451,7 +463,7 @@ export default function TemplateModal({
       return
     }
     setPublishTarget(tpl)
-    setPublishCategory(publishCategories[0] || '__new__')
+    setPublishCategory(publishCategories[0] || DEFAULT_TEAM_CATEGORY)
     setPublishNewCategory('')
   }
 
@@ -876,7 +888,7 @@ export default function TemplateModal({
                     {item.template.name}
                   </div>
                   <div className="tm-review-meta">
-                    分类：{item.teamCategory || '未分类'} · 提交人：{item.updatedBy || '企业用户'}
+                    分类：{item.teamCategory || DEFAULT_TEAM_CATEGORY} · 提交人：{item.updatedBy || '企业用户'}
                   </div>
                   <div className="tm-review-actions">
                     <button
@@ -963,7 +975,7 @@ export default function TemplateModal({
               <Icon name="user" size={14} />
             </span>
             <div>
-              <div className="tm-side-user">{profile?.isAdmin ? '管理员' : '企业用户'}</div>
+              <div className="tm-side-user">{userRoleLabel(profile)}</div>
               <div className="tm-side-plan">尊享版 · 已授权</div>
             </div>
           </div>

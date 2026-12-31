@@ -662,6 +662,8 @@ export default function App() {
   const [leftCollapsed, setLeftCollapsed] = useState(false)
   const [pagePanelOpen, setPagePanelOpen] = useState(false)
   const [thumbHover, setThumbHover] = useState(null)
+  const leftBeforeEditRef = useRef({ collapsed: false, open: false })
+  const prevModeRef = useRef(mode)
   const previewScrollRef = useRef(null)
   const [previewAvailWidth, setPreviewAvailWidth] = useState(0)
   const viewportRef = useRef(null)
@@ -1029,6 +1031,17 @@ export default function App() {
     return () => clearTimeout(t)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [doc.activeId, mode, isNarrow, rightOpen])
+
+  // 退出编辑后恢复进入编辑前左侧面板的展开状态
+  useEffect(() => {
+    const prev = prevModeRef.current
+    prevModeRef.current = mode
+    if (prev === 'design' && mode === 'preview') {
+      setLeftCollapsed(leftBeforeEditRef.current.collapsed)
+      if (useLeftDrawer) setLeftOpen(leftBeforeEditRef.current.open)
+      setRightOpen(false)
+    }
+  }, [mode, useLeftDrawer])
 
   useEffect(() => {
     if (!isNarrow) {
@@ -2759,7 +2772,7 @@ export default function App() {
           />
         )}
 
-        <div className={`workspace ${mode === 'design' ? 'design-mode' : ''}`}>
+        <div className={`workspace ${mode === 'design' ? 'design-mode' : ''} ${mode === 'design' && rightOpen ? 'right-docked' : ''}`}>
           {!useLeftDrawer && leftCollapsed && (
             <div className="left-rail">
               <button
@@ -3133,6 +3146,7 @@ export default function App() {
               profile={profile}
               onOpenUser={() => setUserModalOpen(true)}
               onEdit={() => {
+                leftBeforeEditRef.current = { collapsed: leftCollapsed, open: leftOpen }
                 setMode('design')
                 setSelectedElementId(null)
                 setSignTarget(null)
@@ -3178,6 +3192,7 @@ export default function App() {
                 onSelectRecordIndex={selectRecordIndex}
                 onRenameTemplate={(name) => updateTemplateMeta({ name })}
                 onEdit={() => {
+                  leftBeforeEditRef.current = { collapsed: leftCollapsed, open: leftOpen }
                   setMode('design')
                   setSelectedElementId(null)
                   setSignTarget(null)

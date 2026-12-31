@@ -9953,6 +9953,17 @@ button {
   padding-right: 12px;
 }
 
+/* 编辑模式缩放条固定到主画布右下角（右侧面板左侧），避免压在属性面板上 */
+.workspace.design-mode.right-docked .zoom-bar {
+  right: calc(clamp(210px, 42%, 300px) + 16px);
+  bottom: 14px;
+}
+
+.workspace.design-mode:not(.right-docked) .zoom-bar {
+  right: 16px;
+  bottom: 14px;
+}
+
 .canvas-el.is-selected {
   outline: 2px solid #3370ff;
   outline-offset: 2px;

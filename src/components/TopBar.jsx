@@ -119,14 +119,6 @@ export default function TopBar({
           <Icon name="sparkle" size={14} />
           适配当前表
         </button>
-        <button
-          className="btn btn-ghost tb-template-btn tb-signflow-btn"
-          onClick={onOpenSignFlow}
-          title="管理签名人、批量签单、发送飞书签单通知"
-        >
-          <Icon name="signature" size={14} />
-          签名协作
-        </button>
         <div className="tb-auto-wrap" ref={autoRef}>
           <button
             className={`btn btn-ghost tb-template-btn tb-auto-btn ${autoOpen ? 'active' : ''}`}

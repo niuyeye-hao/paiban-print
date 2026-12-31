@@ -179,10 +179,6 @@ export default function RefPreviewHeader({
                       <Icon name="sparkle" size={14} />
                       按当前表适配模板
                     </button>
-                    <button onClick={() => runMore(onOpenSignFlow)}>
-                      <Icon name="signature" size={14} />
-                      签名协作
-                    </button>
                     <button onClick={() => runMore(onOnePage)}>
                       <Icon name="page" size={14} />
                       一页模式
@@ -250,10 +246,6 @@ export default function RefPreviewHeader({
                     <button onClick={() => runMore(onAdaptTemplate)}>
                       <Icon name="sparkle" size={14} />
                       按当前表适配模板
-                    </button>
-                    <button onClick={() => runMore(onOpenSignFlow)}>
-                      <Icon name="signature" size={14} />
-                      签名协作
                     </button>
                     <div className="ref-more-sep" />
                     <button onClick={() => runMore(onPerfectLayout)}>

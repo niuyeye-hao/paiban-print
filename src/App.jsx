@@ -2701,7 +2701,6 @@ export default function App() {
             onChangeLogo={changeBrandLogo}
             onOpenTemplates={() => setTemplateModalOpen(true)}
             onSaveTemplate={saveTemplate}
-            onOpenSignFlow={() => setSignFlowOpen(true)}
             onAdaptTemplate={adaptActiveTemplate}
             profile={profile}
             onOpenUser={() => setUserModalOpen(true)}
@@ -3092,8 +3091,7 @@ export default function App() {
                   onRestoreVersion={restoreVersion}
                   sealImage={doc.sealImage || ''}
                   onImportSeal={() => pickSeal()}
-                  onOpenSignFlow={() => setSignFlowOpen(true)}
-                  onToast={toast}
+                        onToast={toast}
                   onClose={!isNarrow ? () => { setPagePanelOpen(false); setSelectedElementId(null) } : undefined}
                 />
               </div>
@@ -3125,8 +3123,7 @@ export default function App() {
                 setRightOpen(false)
               }}
               onOpenTemplates={() => setTemplateModalOpen(true)}
-              onOpenSignFlow={() => setSignFlowOpen(true)}
-              onAdaptTemplate={adaptActiveTemplate}
+                onAdaptTemplate={adaptActiveTemplate}
               profile={profile}
               onOpenUser={() => setUserModalOpen(true)}
               onEdit={() => {
@@ -3209,8 +3206,7 @@ export default function App() {
                 onSaveTemplate={saveTemplate}
                 onExportTemplate={exportTemplate}
                 onAdaptTemplate={adaptActiveTemplate}
-                onOpenSignFlow={() => setSignFlowOpen(true)}
-                onPerfectLayout={handlePerfectLayout}
+                    onPerfectLayout={handlePerfectLayout}
                 onOnePage={handleOnePage}
                 onOpenUser={() => setUserModalOpen(true)}
                 logoKey={doc.logoKey || DEFAULT_LOGO_KEY}

@@ -103,20 +103,6 @@ export default function SidebarView({
   return (
     <main className="sb-view">
       <div className="sb-scroll">
-        <div className="sb-card sb-data-card" data-tour="data-card">
-          <span className={`sb-card-icon ${data.error ? 'error' : ''}`}>
-            <Icon name="database" size={16} />
-          </span>
-          <div className="sb-card-main">
-            <div className="sb-card-title">
-              {data.tableName || (isFeishu ? '数据表' : '演示数据')} · {(data.fields || []).length} 个字段
-            </div>
-            {data.error && (
-              <div className="sb-card-desc">读取数据失败，请检查插件权限后重试</div>
-            )}
-          </div>
-        </div>
-
         <div className="sb-card sb-tpl-card" data-tour="tpl-card">
           <span className="sb-tpl-icon">
             <Icon name="page" size={16} />

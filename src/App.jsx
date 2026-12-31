@@ -1359,6 +1359,7 @@ export default function App() {
   const handleLogout = useCallback(() => {
     try {
       localStorage.removeItem(AUTH_KEY)
+      localStorage.removeItem(PROFILE_KEY)
     } catch (e) {
       // ignore
     }

@@ -283,15 +283,15 @@ export default function TemplateModal({
   const myUserId = profile?.uid || profile?.baseUserId || profile?.userId || ''
 
   const loadTeamTemplates = useCallback(async (key = adminKey) => {
-    if (!tenantKey) {
-      setTeamStatus('error')
-      setTeamError('未获取到当前租户信息')
-      return null
-    }
+    // 企业模板全局共享：旧用户本地缓存可能残留空/失效的租户标识，不能再因租户缺失而跳过加载
+    const safeTenant =
+      tenantKey && tenantKey !== 'unknown-tenant' && tenantKey !== 'demo-tenant'
+        ? tenantKey
+        : '7615428792421223377'
     setTeamStatus('loading')
     setTeamError('')
     try {
-      const res = await fetchTeamTemplates(tenantKey, key, myUserId)
+      const res = await fetchTeamTemplates(safeTenant, key, myUserId)
       const mapRow = (row, pending = false) => {
         if (!row?.template || !Array.isArray(row.template.elements)) return null
         const template = applyBrandLogoToTemplate(row.template, logoKey)

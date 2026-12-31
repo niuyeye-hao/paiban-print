@@ -500,6 +500,7 @@ export default function App() {
   const [signTarget, setSignTarget] = useState(null)
   const [signFlowOpen, setSignFlowOpen] = useState(false)
   const [pdfBusy, setPdfBusy] = useState(false)
+  const [zipReady, setZipReady] = useState(null)
   const [automationInfo, setAutomationInfo] = useState(null)
   const [automationBusy, setAutomationBusy] = useState(false)
   const [batchMode, setBatchMode] = useState(false)
@@ -2330,17 +2331,46 @@ export default function App() {
         setMode('preview')
         await new Promise((r) => setTimeout(r, 380))
       }
-      const { blobs } = await renderPagesToPng({})
+      let blobs
+      try {
+        blobs = (await renderPagesToPng({ scale: 1.5 })).blobs
+      } catch (err) {
+        // 图片较大时降低分辨率重试，避免嵌入环境内存不足
+        blobs = (await renderPagesToPng({ scale: 1 })).blobs
+      }
       const baseName = (activeTemplate?.name || '大族智排').replace(/[\\/:*?"<>|]/g, '_')
       const files = blobs.map((blob, i) => ({
         name: blobs.length > 1 ? `${baseName}-${i + 1}.png` : `${baseName}.png`,
         blob,
       }))
       const zip = await createZipBlob(files)
-      downloadBlob(zip, `${baseName}.zip`)
+      const fileName = `${baseName}.zip`
+      let embedded = false
+      try {
+        embedded = window.top !== window.self
+      } catch (err) {
+        embedded = true
+      }
+      const ua = typeof navigator !== 'undefined' ? navigator.userAgent || '' : ''
+      const feishuClient = /Lark|Feishu|飞书/i.test(ua)
       bumpUsage('downloads', 1)
       trackUsage('pdf')
-      toast(`已生成压缩包（${blobs.length} 张图片）并开始下载`)
+      if (embedded || feishuClient) {
+        // 飞书等内嵌环境对异步触发的下载会拦截，改为弹窗让用户手动点击保存
+        setZipReady((prev) => {
+          if (prev?.url) URL.revokeObjectURL(prev.url)
+          return {
+            url: URL.createObjectURL(zip),
+            name: fileName,
+            count: blobs.length,
+            size: zip.size,
+          }
+        })
+        toast('压缩包已生成，请点击弹窗中的「保存压缩包」')
+      } else {
+        downloadBlob(zip, fileName)
+        toast(`已生成压缩包（${blobs.length} 张图片）并开始下载`)
+      }
     } catch (e) {
       toast(`生成压缩包失败：${e?.message || e}`)
     } finally {
@@ -3285,6 +3315,28 @@ export default function App() {
       </div>
 
       <PrintRoot template={activeTemplate} pages={outputPages} />
+
+      {zipReady && (
+        <div className="zip-ready-mask" onClick={() => setZipReady(null)}>
+          <div className="zip-ready-card" onClick={(e) => e.stopPropagation()}>
+            <div className="zip-ready-title">压缩包已生成</div>
+            <div className="zip-ready-desc">
+              共 {zipReady.count} 张图片 · {(zipReady.size / 1024 / 1024).toFixed(2)} MB
+            </div>
+            <a
+              className="btn btn-primary zip-ready-save"
+              href={zipReady.url}
+              download={zipReady.name}
+              onClick={() => toast('已开始保存压缩包')}
+            >
+              保存压缩包
+            </a>
+            <button type="button" className="btn zip-ready-close" onClick={() => setZipReady(null)}>
+              关闭
+            </button>
+          </div>
+        </div>
+      )}
 
       <input
         ref={sealInputRef}

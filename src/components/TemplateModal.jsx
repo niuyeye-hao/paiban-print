@@ -420,10 +420,8 @@ export default function TemplateModal({
   const trashedItems = myItems.filter((x) => x.trashed)
   const enterpriseItems = useMemo(() => {
     if (teamStatus === 'ready') return teamRows
-    if (teamStatus === 'loading') return []
-    return activeTemplates.filter((x) => x.template.builtin)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [teamStatus, teamRows, activeTemplates])
+    return []
+  }, [teamStatus, teamRows])
 
   const enterpriseCatOptions = useMemo(() => {
     const counts = new Map()
@@ -1088,7 +1086,15 @@ export default function TemplateModal({
             )}
             {folder === 'enterprise' && teamStatus === 'error' && (
               <div className="tm-trash-hint">
-                云端企业模板暂不可用（{teamError}），当前显示本机内置模板；在模板卡片「更多」中点「发布到企业模板」可共享给同企业成员。
+                云端企业模板暂不可用（{teamError}），请检查网络后重试。
+                <button
+                  type="button"
+                  className="text-btn"
+                  style={{ marginLeft: 8 }}
+                  onClick={() => loadTeamTemplates(adminKey)}
+                >
+                  重新加载
+                </button>
               </div>
             )}
             {folder === 'enterprise' && teamStatus === 'ready' && enterpriseCatOptions.length > 0 && renderEnterpriseTabs()}

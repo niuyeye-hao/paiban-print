@@ -125,10 +125,12 @@ exports.main = async (event) => {
   const body = parseBody(event)
   const action = String(body.action || 'list')
   const tenantKey = String(body.tenantKey || '').trim()
-  if (!tenantKey) return response(200, { ok: false, error: '缺少租户标识 tenantKey' })
   const allowed = allowedTenants()
-  if (!allowed.includes('*') && !allowed.includes(tenantKey)) {
-    return response(200, { ok: false, error: `当前租户 ${tenantKey} 未开通企业模板共享` })
+  if (action !== 'list') {
+    if (!tenantKey) return response(200, { ok: false, error: '缺少租户标识 tenantKey' })
+    if (!allowed.includes('*') && !allowed.includes(tenantKey)) {
+      return response(200, { ok: false, error: `当前租户 ${tenantKey} 未开通企业模板共享` })
+    }
   }
 
   let createErr = ''
@@ -202,11 +204,12 @@ exports.main = async (event) => {
     const isActorAdmin = async () => isAdmin(body.adminKey) || (await isAdminById(body.userId))
 
     if (action === 'list') {
-      const res = await col.where({ tenantKey }).orderBy('updatedAt', 'desc').limit(200).get()
-      const docs = res.data || []
+      // 企业模板全局共享：所有成员（含不同租户/未识别租户）都能看到已发布模板
+      const res = await col.limit(200).get()
+      const docs = (res.data || []).slice().sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0))
       const categoriesSet = new Set([DEFAULT_CATEGORY])
       try {
-        const catRes = await catCol.where({ tenantKey }).limit(200).get()
+        const catRes = await catCol.limit(200).get()
         ;(catRes.data || []).forEach((doc) => {
           const c = normalizeCategory(doc.name)
           if (c && c !== '未分类') categoriesSet.add(c)

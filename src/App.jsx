@@ -2344,7 +2344,10 @@ export default function App() {
         blob,
       }))
       const zip = await createZipBlob(files)
-      const fileName = `${baseName}.zip`
+      const now = new Date()
+      const pad = (n) => String(n).padStart(2, '0')
+      const stamp = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}_${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`
+      const fileName = `${baseName}_${stamp}.zip`
       let embedded = false
       try {
         embedded = window.top !== window.self

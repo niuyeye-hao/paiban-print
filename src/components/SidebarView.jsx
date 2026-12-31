@@ -174,16 +174,6 @@ export default function SidebarView({
                 保存模板
               </button>
             )}
-            {onAdaptTemplate && (
-              <button
-                className="sb-mini-btn sb-adapt-btn"
-                onClick={onAdaptTemplate}
-                title="按当前多维表格的字段结构自动适配当前模板"
-              >
-                <Icon name="sparkle" size={12} />
-                适配
-              </button>
-            )}
             {onOpenSignFlow && (
               <button
                 className="sb-mini-btn sb-signflow-btn"
@@ -268,12 +258,7 @@ export default function SidebarView({
         {missingFields.length > 0 && (
           <div className="sb-hint-bar">
             <span className="sb-hint-tag">字段提示</span>
-            <span>{`模板有 ${missingFields.length} 个字段未匹配，可点「编辑模板」重新绑定`}</span>
-            {onAdaptTemplate && (
-              <button className="sb-hint-btn" type="button" onClick={onAdaptTemplate}>
-                按当前表适配
-              </button>
-            )}
+            <span>{`模板有 ${missingFields.length} 个字段未匹配，可点「编辑模板」后重新绑定或适配`}</span>
           </div>
         )}
 

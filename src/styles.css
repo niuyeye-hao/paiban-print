@@ -8603,9 +8603,11 @@ button {
 }
 .tm-card-meta {
   display: flex;
+  align-items: center;
   gap: 4px;
   margin-top: 5px;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+  overflow: hidden;
 }
 .tm-type-tag,
 .tm-mode-tag {
@@ -8613,6 +8615,8 @@ button {
   padding: 1px 6px;
   border-radius: 4px;
   line-height: 1.5;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 .tm-type-tag {
   color: #3370ff;
@@ -9143,6 +9147,8 @@ button {
   background: #f0f3ff;
   color: #3370ff;
   max-width: 88px;
+  min-width: 0;
+  flex-shrink: 1;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

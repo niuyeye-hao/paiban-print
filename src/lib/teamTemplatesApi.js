@@ -75,8 +75,14 @@ export async function reviewTeamTemplate({ tenantKey, id, decision, reason, admi
   })
 }
 
-export async function removeTeamTemplate({ tenantKey, id }) {
-  return requestTeam({ action: 'delete', tenantKey, id })
+export async function removeTeamTemplate({ tenantKey, id, userId, adminKey }) {
+  return requestTeam({
+    action: 'delete',
+    tenantKey,
+    id,
+    userId: userId || '',
+    adminKey: adminKey || '',
+  })
 }
 
 export async function trackUsageEvent({ tenantKey, userKey, event }) {

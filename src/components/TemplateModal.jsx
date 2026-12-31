@@ -95,6 +95,7 @@ function TemplateCard({
         {template.locked && !active && !isDraft && <span className="tm-badge tm-badge-lock">已锁定</span>}
         <TemplateThumb template={template} record={record} records={records} sealImage={sealImage} />
       </div>
+      {(trashed || item.source !== 'enterprise' || !!onDeleteTeam) && (
       <div className="tm-card-menu-wrap" onClick={(e) => e.stopPropagation()}>
           <button
             type="button"
@@ -152,6 +153,7 @@ function TemplateCard({
             </div>
           )}
       </div>
+      )}
       <div className="tm-card-name" title={template.name}>
         {template.name}
       </div>
@@ -311,6 +313,7 @@ export default function TemplateModal({
           records: ds.records,
           updatedAt: row.updatedAt || 0,
           updatedBy: row.updatedBy || '',
+          ownerId: row.ownerId || '',
         }
       }
       const rows = (res.templates || []).map((row) => mapRow(row)).filter(Boolean)
@@ -618,7 +621,12 @@ export default function TemplateModal({
     if (!tenantKey) return
     if (!window.confirm(`确认从企业模板删除「${item.template.name}」？删除后同企业成员将无法在企业模板中看到它。`)) return
     try {
-      await removeTeamTemplate({ tenantKey, id: item.remoteId || item.template.id })
+      await removeTeamTemplate({
+        tenantKey,
+        id: item.remoteId || item.template.id,
+        userId: myUserId,
+        adminKey,
+      })
       notify(`已删除企业模板「${item.template.name}」`)
       loadTeamTemplates()
     } catch (e) {
@@ -783,7 +791,8 @@ export default function TemplateModal({
             : null
         }
         onDeleteTeam={
-          item.source === 'enterprise'
+          item.source === 'enterprise' &&
+          (profile?.isSuperAdmin || (myUserId && item.ownerId && item.ownerId === myUserId))
             ? () => {
                 setOpenMenuId('')
                 handleDeleteTeam(item)

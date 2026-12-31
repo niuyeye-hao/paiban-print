@@ -233,6 +233,7 @@ exports.main = async (event) => {
             template,
             updatedAt: doc.updatedAt || 0,
             updatedBy: doc.updatedBy || '',
+            ownerId: doc.ownerId || '',
             status: doc.status || 'approved',
             rejectReason: doc.rejectReason || '',
           }
@@ -268,6 +269,7 @@ exports.main = async (event) => {
       const templateId = String(body.id || template.id || '').trim() || `tpl_${Date.now()}`
       const name = String(body.name || template.name || '未命名模板').trim()
       const updatedBy = String(body.operator || '').trim() || '企业用户'
+      const requesterId = String(body.userId || '').trim()
       const admin = await isActorAdmin()
       const status = admin ? 'approved' : 'pending'
       const now = Date.now()
@@ -286,6 +288,7 @@ exports.main = async (event) => {
         docPatch.reviewedAt = now
       }
       if (existing.data && existing.data.length) {
+        docPatch.ownerId = existing.data[0].ownerId || requesterId
         await col.doc(existing.data[0]._id).update(wrap(docPatch))
       } else {
         await col.add(
@@ -293,6 +296,7 @@ exports.main = async (event) => {
             tenantKey,
             templateId,
             ...docPatch,
+            ownerId: requesterId,
             createdAt: now,
           }),
         )
@@ -479,7 +483,17 @@ exports.main = async (event) => {
     if (action === 'delete') {
       const templateId = String(body.id || '').trim()
       if (!templateId) return response(200, { ok: false, error: '缺少待删除模板 id' })
-      await col.where({ tenantKey, templateId }).remove()
+      const existing = await col.where({ tenantKey, templateId }).limit(1).get()
+      if (!existing.data || !existing.data.length) {
+        return response(200, { ok: false, error: '企业模板不存在或已被删除' })
+      }
+      const doc = existing.data[0]
+      const requesterId = String(body.userId || '').trim()
+      const ownerId = String(doc.ownerId || '').trim()
+      if (!isSuperAdminById(requesterId) && (!ownerId || ownerId !== requesterId)) {
+        return response(200, { ok: false, error: '仅高级管理员或上传者本人可以删除企业模板' })
+      }
+      await col.doc(doc._id).remove()
       return response(200, { ok: true })
     }
 

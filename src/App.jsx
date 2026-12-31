@@ -2286,6 +2286,8 @@ export default function App() {
         await new Promise((r) => setTimeout(r, 380))
       }
       const blob = await exportPagesToPdfBlob({
+        scale: 1.5,
+        concurrency: 2,
         onProgress: (current, total) => setExportProgress({ current, total }),
       })
       const fileName = `${(activeTemplate?.name || '大族智排').replace(/[\\/:*?"<>|]/g, '_')}.pdf`

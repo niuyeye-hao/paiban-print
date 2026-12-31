@@ -21,7 +21,7 @@ export function downloadBlob(blob, fileName = '大族智慧排版.pdf') {
  * 把 #print-root 中的页面直接渲染为真实 PDF 文件（不依赖系统打印对话框）。
  * pageIndexes 可指定只导出其中几页。
  */
-export async function renderPagesToPdf({ pageIndexes = null, scale = 2 } = {}) {
+export async function renderPagesToPdf({ pageIndexes = null, scale = 2, onProgress } = {}) {
   const root = document.getElementById('print-root')
   if (!root) throw new Error('未找到打印内容')
   const sheets = Array.from(root.querySelectorAll('.print-page .sheet'))
@@ -65,6 +65,7 @@ export async function renderPagesToPdf({ pageIndexes = null, scale = 2 } = {}) {
     const orientation = pageW > pageH ? 'landscape' : 'portrait'
     const pdf = new jsPDF({ orientation, unit: 'mm', format: [shortSide, longSide], compress: true })
 
+    onProgress?.(0, targets.length)
     for (let i = 0; i < targets.length; i += 1) {
       const sheet = targets[i].el
       const canvas = await html2canvas(sheet, {
@@ -89,6 +90,7 @@ export async function renderPagesToPdf({ pageIndexes = null, scale = 2 } = {}) {
       const img = canvas.toDataURL('image/jpeg', 0.95)
       if (i > 0) pdf.addPage([shortSide, longSide], orientation)
       pdf.addImage(img, 'JPEG', 0, 0, pageW, pageH, undefined, 'FAST')
+      onProgress?.(i + 1, targets.length)
     }
     return { blob: pdf.output('blob'), pageCount: targets.length }
   } finally {
@@ -107,7 +109,7 @@ export async function exportPagesToPdfBlob(options = {}) {
 }
 
 /** 把 #print-root 中的页面渲染为 PNG 图片 Blob 列表 */
-export async function renderPagesToPng({ pageIndexes = null, scale = 2 } = {}) {
+export async function renderPagesToPng({ pageIndexes = null, scale = 2, onProgress } = {}) {
   const root = document.getElementById('print-root')
   if (!root) throw new Error('未找到打印内容')
   const sheets = Array.from(root.querySelectorAll('.print-page .sheet'))
@@ -142,6 +144,7 @@ export async function renderPagesToPng({ pageIndexes = null, scale = 2 } = {}) {
 
   try {
     const blobs = []
+    onProgress?.(0, targets.length)
     for (let i = 0; i < targets.length; i += 1) {
       const canvas = await html2canvas(targets[i].el, {
         scale,
@@ -166,6 +169,7 @@ export async function renderPagesToPng({ pageIndexes = null, scale = 2 } = {}) {
         canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('生成图片失败'))), 'image/png')
       })
       blobs.push(blob)
+      onProgress?.(i + 1, targets.length)
     }
     return { blobs, pageCount: targets.length }
   } finally {

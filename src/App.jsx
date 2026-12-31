@@ -499,6 +499,7 @@ export default function App() {
   const [signTarget, setSignTarget] = useState(null)
   const [signFlowOpen, setSignFlowOpen] = useState(false)
   const [pdfBusy, setPdfBusy] = useState(false)
+  const [exportProgress, setExportProgress] = useState(null)
   const [zipReady, setZipReady] = useState(null)
   const [automationInfo, setAutomationInfo] = useState(null)
   const [automationBusy, setAutomationBusy] = useState(false)
@@ -2278,12 +2279,15 @@ export default function App() {
   const handleDownload = useCallback(async () => {
     if (pdfBusy) return
     setPdfBusy(true)
+    setExportProgress({ current: 0, total: outputPages.length || 0 })
     try {
       if (mode !== 'preview') {
         setMode('preview')
         await new Promise((r) => setTimeout(r, 380))
       }
-      const blob = await exportPagesToPdfBlob({})
+      const blob = await exportPagesToPdfBlob({
+        onProgress: (current, total) => setExportProgress({ current, total }),
+      })
       const fileName = `${(activeTemplate?.name || '大族智排').replace(/[\\/:*?"<>|]/g, '_')}.pdf`
       downloadBlob(blob, fileName)
       bumpUsage('downloads', 1)
@@ -2294,18 +2298,22 @@ export default function App() {
       handlePrint()
     } finally {
       setPdfBusy(false)
+      setExportProgress(null)
     }
   }, [pdfBusy, mode, activeTemplate, outputPages.length, bumpUsage, toast, handlePrint, trackUsage])
 
   const handleDownloadPng = useCallback(async () => {
     if (pdfBusy) return
     setPdfBusy(true)
+    setExportProgress({ current: 0, total: outputPages.length || 0 })
     try {
       if (mode !== 'preview') {
         setMode('preview')
         await new Promise((r) => setTimeout(r, 380))
       }
-      const { blobs } = await renderPagesToPng({})
+      const { blobs } = await renderPagesToPng({
+        onProgress: (current, total) => setExportProgress({ current, total }),
+      })
       const baseName = (activeTemplate?.name || '大族智排').replace(/[\\/:*?"<>|]/g, '_')
       blobs.forEach((blob, i) => {
         const fileName = blobs.length > 1 ? `${baseName}-${i + 1}.png` : `${baseName}.png`
@@ -2318,23 +2326,26 @@ export default function App() {
       toast(`生成图片失败：${e?.message || e}`)
     } finally {
       setPdfBusy(false)
+      setExportProgress(null)
     }
-  }, [pdfBusy, mode, activeTemplate, bumpUsage, toast, trackUsage])
+  }, [pdfBusy, mode, activeTemplate, outputPages.length, bumpUsage, toast, trackUsage])
 
   const handleDownloadZip = useCallback(async () => {
     if (pdfBusy) return
     setPdfBusy(true)
+    setExportProgress({ current: 0, total: outputPages.length || 0 })
     try {
       if (mode !== 'preview') {
         setMode('preview')
         await new Promise((r) => setTimeout(r, 380))
       }
+      const onProgress = (current, total) => setExportProgress({ current, total })
       let blobs
       try {
-        blobs = (await renderPagesToPng({ scale: 1.5 })).blobs
+        blobs = (await renderPagesToPng({ scale: 1.5, onProgress })).blobs
       } catch (err) {
         // 图片较大时降低分辨率重试，避免嵌入环境内存不足
-        blobs = (await renderPagesToPng({ scale: 1 })).blobs
+        blobs = (await renderPagesToPng({ scale: 1, onProgress })).blobs
       }
       const baseName = (activeTemplate?.name || '大族智排').replace(/[\\/:*?"<>|]/g, '_')
       const files = blobs.map((blob, i) => ({
@@ -2376,8 +2387,9 @@ export default function App() {
       toast(`生成压缩包失败：${e?.message || e}`)
     } finally {
       setPdfBusy(false)
+      setExportProgress(null)
     }
-  }, [pdfBusy, mode, activeTemplate, bumpUsage, toast, trackUsage])
+  }, [pdfBusy, mode, activeTemplate, outputPages.length, bumpUsage, toast, trackUsage])
 
   const handleArchivePdf = useCallback(async () => {
     if (pdfBusy) return
@@ -3138,6 +3150,7 @@ export default function App() {
               onPrint={handlePrint}
               onDownload={handleDownload}
               onDownloadZip={handleDownloadZip}
+              exportProgress={exportProgress}
               onArchivePdf={handleArchivePdf}
               archiveFields={archiveFields}
               archiveField={archiveField}

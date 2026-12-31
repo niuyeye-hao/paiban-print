@@ -9916,6 +9916,37 @@ button {
   margin-top: 8px;
 }
 
+/* 导出 PDF / 图片 / 压缩包进度 */
+.sb-export-progress {
+  margin: 6px 0 2px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: #f0f5ff;
+  border: 1px solid #d6e4ff;
+}
+.sb-export-progress-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11px;
+  color: #3370ff;
+  margin-bottom: 6px;
+}
+.sb-export-progress-bar {
+  height: 4px;
+  border-radius: 999px;
+  background: #d6e4ff;
+  overflow: hidden;
+}
+.sb-export-progress-bar span {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: #3370ff;
+  transition: width 0.15s ease;
+}
+
 /* ============ 编辑模式：隐藏页面缩略图条，右侧属性面板停靠不遮挡画布 ============ */
 .workspace.design-mode .design-pages,
 .workspace.design-mode .design-page-pop {

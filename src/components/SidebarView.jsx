@@ -48,6 +48,7 @@ export default function SidebarView({
   archiveField = '',
   onChangeArchiveField,
   pdfBusy = false,
+  exportProgress = null,
   onUpdatePage,
   onChangeMargin,
   onRenameTemplate,
@@ -326,6 +327,22 @@ export default function SidebarView({
           </div>
         </div>
 
+        {pdfBusy && exportProgress?.total > 0 && (
+          <div className="sb-export-progress" aria-live="polite">
+            <div className="sb-export-progress-head">
+              <span>正在生成第 {Math.min(exportProgress.current + 1, exportProgress.total)} / {exportProgress.total} 页</span>
+              <span>{Math.round((exportProgress.current / exportProgress.total) * 100)}%</span>
+            </div>
+            <div className="sb-export-progress-bar">
+              <span
+                style={{
+                  width: `${Math.min(100, Math.round((exportProgress.current / exportProgress.total) * 100))}%`,
+                }}
+              />
+            </div>
+          </div>
+        )}
+
         <div className="sb-actions">
           <div className="sb-scope-row">
             <div className="sb-scope">
@@ -376,7 +393,11 @@ export default function SidebarView({
               打印
             </button>
             <button className="btn sb-main-btn" data-tour="download" onClick={onDownload} disabled={pdfBusy}>
-              {pdfBusy ? '生成中…' : '下载 PDF'}
+              {pdfBusy
+                ? exportProgress?.total
+                  ? `生成中 ${exportProgress.current}/${exportProgress.total}`
+                  : '生成中…'
+                : '下载 PDF'}
             </button>
             <div className="sb-more-wrap">
               <button className="btn sb-main-btn" onClick={() => setMenuOpen((v) => !v)}>

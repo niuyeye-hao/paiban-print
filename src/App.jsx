@@ -1025,10 +1025,10 @@ export default function App() {
 
   useEffect(() => {
     if (mode !== 'design') return
-    const t = setTimeout(fitZoom, 60)
+    const t = setTimeout(fitZoom, 80)
     return () => clearTimeout(t)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [doc.activeId, mode, isNarrow])
+  }, [doc.activeId, mode, isNarrow, rightOpen])
 
   useEffect(() => {
     if (!isNarrow) {
@@ -2676,7 +2676,7 @@ export default function App() {
               if (m === 'preview') setSelectedElementId(null)
               else setSignTarget(null)
               setLeftOpen(false)
-              setRightOpen(false)
+              setRightOpen(m === 'design')
             }}
             isNarrow={isNarrow}
             leftOpen={leftOpen}
@@ -2759,7 +2759,7 @@ export default function App() {
           />
         )}
 
-        <div className="workspace">
+        <div className={`workspace ${mode === 'design' ? 'design-mode' : ''}`}>
           {!useLeftDrawer && leftCollapsed && (
             <div className="left-rail">
               <button
@@ -2828,7 +2828,7 @@ export default function App() {
             )}
           </div>
 
-          {useLeftDrawer && (leftOpen || rightOpen) && (
+          {useLeftDrawer && (leftOpen || (rightOpen && mode !== 'design')) && (
             <div
               className="drawer-mask"
               onClick={() => {
@@ -3136,8 +3136,9 @@ export default function App() {
                 setMode('design')
                 setSelectedElementId(null)
                 setSignTarget(null)
+                setLeftCollapsed(true)
                 setLeftOpen(false)
-                setRightOpen(false)
+                setRightOpen(true)
               }}
               onPrint={handlePrint}
               onDownload={handleDownload}
@@ -3180,7 +3181,9 @@ export default function App() {
                   setMode('design')
                   setSelectedElementId(null)
                   setSignTarget(null)
-                  setPagePanelOpen(false)
+                  setLeftCollapsed(true)
+                  setPagePanelOpen(true)
+                  setRightOpen(true)
                 }}
                 onModifyPage={() => {
                   setMode('design')
